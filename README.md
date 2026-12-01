@@ -14,7 +14,17 @@ pnpm dev
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open the URL printed by the development server.
+
+### Check a deployed GeoVista site
+
+Run the copilot smoke check against your own deployment (replace the example domain):
+
+```sh
+node .geovista-copilot-smoke.cjs https://your-deployment.example
+```
+
+The script uses the command-line origin first, then the process environment variable `GEOVISTA_BASE_URL`, then the Vercel deployment hostname `VERCEL_URL` when available. With no target it exits before sending a request. Browser app requests use relative API paths on the current site.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

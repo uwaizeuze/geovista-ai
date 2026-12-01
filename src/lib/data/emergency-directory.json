@@ -1,0 +1,255 @@
+{
+  "verifiedOn": "2026-12-01",
+  "reviewBy": "2027-03-01",
+  "countries": [
+    {
+      "code": "IN",
+      "name": "India"
+    },
+    {
+      "code": "US",
+      "name": "United States"
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom"
+    },
+    {
+      "code": "CA",
+      "name": "Canada"
+    },
+    {
+      "code": "AU",
+      "name": "Australia"
+    },
+    {
+      "code": "DE",
+      "name": "Germany"
+    },
+    {
+      "code": "FR",
+      "name": "France"
+    },
+    {
+      "code": "JP",
+      "name": "Japan"
+    },
+    {
+      "code": "AE",
+      "name": "United Arab Emirates"
+    },
+    {
+      "code": "SG",
+      "name": "Singapore"
+    }
+  ],
+  "contacts": [
+    {
+      "country": "IN",
+      "scope": "India",
+      "name": "Emergency response",
+      "number": "112",
+      "source": "https://www.mha.gov.in/emergency-response-support-system-erss",
+      "primary": true
+    },
+    {
+      "country": "IN",
+      "scope": "India",
+      "name": "Child helpline",
+      "number": "1098",
+      "source": "https://wcd.gov.in/child/child-helpline"
+    },
+    {
+      "country": "US",
+      "scope": "United States",
+      "name": "Police, fire and ambulance",
+      "number": "911",
+      "source": "https://www.911.gov/calling-911/",
+      "primary": true
+    },
+    {
+      "country": "IN",
+      "scope": "Jammu and Kashmir",
+      "name": "Tourism helpline",
+      "number": "+919560788884",
+      "source": "https://baramulla.nic.in/helpline/",
+      "state": "Jammu and Kashmir"
+    },
+    {
+      "country": "IN",
+      "scope": "India",
+      "name": "National tourist helpline",
+      "number": "1363",
+      "source": "https://data.tourism.gov.in/mrd/Uploads/annual-reports/Ministry%20of%20Tourism%20Annual%20Report_2024-25_ENGLISH_0_1.pdf#page=78"
+    },
+    {
+      "country": "IN",
+      "scope": "Srinagar",
+      "name": "Police",
+      "number": "100",
+      "source": "https://srinagar.nic.in/helpline/",
+      "state": "Jammu and Kashmir",
+      "locality": "Srinagar"
+    },
+    {
+      "country": "IN",
+      "scope": "Srinagar",
+      "name": "Fire and rescue",
+      "number": "101",
+      "source": "https://srinagar.nic.in/helpline/",
+      "state": "Jammu and Kashmir",
+      "locality": "Srinagar"
+    },
+    {
+      "country": "IN",
+      "scope": "Srinagar",
+      "name": "Ambulance",
+      "number": "102",
+      "source": "https://srinagar.nic.in/helpline/",
+      "state": "Jammu and Kashmir",
+      "locality": "Srinagar"
+    },
+    {
+      "country": "IN",
+      "scope": "Srinagar",
+      "name": "Women’s helpline",
+      "number": "181",
+      "source": "https://srinagar.nic.in/helpline/",
+      "state": "Jammu and Kashmir",
+      "locality": "Srinagar"
+    },
+    {
+      "country": "IN",
+      "scope": "Srinagar",
+      "name": "SMHS Hospital",
+      "number": "+911942452013",
+      "source": "https://srinagar.nic.in/helpline/",
+      "state": "Jammu and Kashmir",
+      "locality": "Srinagar"
+    },
+    {
+      "country": "IN",
+      "scope": "Baramulla",
+      "name": "District police control room",
+      "number": "+919596767768",
+      "source": "https://baramulla.nic.in/helpline/",
+      "state": "Jammu and Kashmir",
+      "locality": "Baramulla"
+    },
+    {
+      "country": "IN",
+      "scope": "Gulmarg",
+      "name": "Gulmarg Police Station",
+      "number": "+919596767715",
+      "source": "https://baramulla.nic.in/police/",
+      "state": "Jammu and Kashmir",
+      "locality": "Gulmarg"
+    },
+    {
+      "country": "GB",
+      "scope": "United Kingdom",
+      "name": "Police, fire and ambulance",
+      "number": "999",
+      "source": "https://www.gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers",
+      "primary": true
+    },
+    {
+      "country": "GB",
+      "scope": "United Kingdom",
+      "name": "European emergency number",
+      "number": "112",
+      "source": "https://www.gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers"
+    },
+    {
+      "country": "CA",
+      "scope": "Canada",
+      "name": "Police, fire and ambulance",
+      "number": "911",
+      "source": "https://www.getprepared.gc.ca/cnt/hzd/oth-eng.aspx",
+      "primary": true
+    },
+    {
+      "country": "AU",
+      "scope": "Australia",
+      "name": "Triple Zero (Police, fire, ambulance)",
+      "number": "000",
+      "source": "https://www.triplezero.gov.au/",
+      "primary": true
+    },
+    {
+      "country": "DE",
+      "scope": "Germany",
+      "name": "Fire and ambulance",
+      "number": "112",
+      "source": "https://www.bbk.bund.de/EN/Topics/Crisis-management/Emergency-numbers/emergency-numbers_node.html",
+      "primary": true
+    },
+    {
+      "country": "DE",
+      "scope": "Germany",
+      "name": "Police",
+      "number": "110",
+      "source": "https://www.bbk.bund.de/EN/Topics/Crisis-management/Emergency-numbers/emergency-numbers_node.html"
+    },
+    {
+      "country": "FR",
+      "scope": "France",
+      "name": "European emergency number",
+      "number": "112",
+      "source": "https://www.service-public.fr/particuliers/vosdroits/F33954",
+      "primary": true
+    },
+    {
+      "country": "FR",
+      "scope": "France",
+      "name": "SAMU Medical emergency",
+      "number": "15",
+      "source": "https://www.service-public.fr/particuliers/vosdroits/F33954"
+    },
+    {
+      "country": "JP",
+      "scope": "Japan",
+      "name": "Police",
+      "number": "110",
+      "source": "https://www.npa.go.jp/english/",
+      "primary": true
+    },
+    {
+      "country": "JP",
+      "scope": "Japan",
+      "name": "Fire and ambulance",
+      "number": "119",
+      "source": "https://www.fdma.go.jp/en/"
+    },
+    {
+      "country": "AE",
+      "scope": "United Arab Emirates",
+      "name": "Police",
+      "number": "999",
+      "source": "https://u.ae/en/information-and-services/justice-safety-and-the-law/handling-emergencies",
+      "primary": true
+    },
+    {
+      "country": "AE",
+      "scope": "United Arab Emirates",
+      "name": "Ambulance",
+      "number": "998",
+      "source": "https://u.ae/en/information-and-services/justice-safety-and-the-law/handling-emergencies"
+    },
+    {
+      "country": "SG",
+      "scope": "Singapore",
+      "name": "Police",
+      "number": "999",
+      "source": "https://www.police.gov.sg/Contact-Us",
+      "primary": true
+    },
+    {
+      "country": "SG",
+      "scope": "Singapore",
+      "name": "Ambulance and fire",
+      "number": "995",
+      "source": "https://www.scdf.gov.sg/home/about-us/contact-us"
+    }
+  ]
+}

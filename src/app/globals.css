@@ -1,26 +1,200 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --gv-bg-main: #080D16;
+  --gv-bg-secondary: #0F172A;
+  --gv-surface-elevated: #162131;
+  --gv-surface-glass: rgba(15, 23, 42, 0.84);
+  --gv-surface-glass-dense: rgba(8, 13, 22, 0.92);
+
+  --gv-accent-cyan: #22D3EE;
+  --gv-accent-teal: #06B6D4;
+  --gv-accent-blue: #3B82F6;
+  --gv-status-green: #34D399;
+  --gv-status-amber: #F59E0B;
+  --gv-status-red: #EF4444;
+
+  --gv-text-primary: #F8FAFC;
+  --gv-text-secondary: #94A3B8;
+
+  --gv-border-subtle: rgba(255, 255, 255, 0.08);
+  --gv-border-hover: rgba(255, 255, 255, 0.16);
+  --gv-border-active: rgba(34, 211, 238, 0.48);
+
+  --gv-radius-panel: 14px;
+  --gv-radius-card: 10px;
+  --gv-radius-control: 8px;
+
+  --gv-shadow-glass: 0 16px 40px -12px rgba(2, 6, 23, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --gv-shadow-control: 0 8px 24px -6px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --gv-glow-cyan: 0 0 22px -6px rgba(34, 211, 238, 0.35);
+
+  --gv-transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --gv-transition-normal: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --gv-transition-panel: 280ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  --gv-place-left: 4.75rem;
+  --gv-bottom-sheet-offset: 4.5rem;
+
+  --font-inter-sans: var(--font-geist-sans), "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-inter-mono: var(--font-geist-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: #080D16;
+  --color-foreground: #F8FAFC;
+  --font-sans: var(--font-inter-sans);
+  --font-mono: var(--font-inter-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background: var(--gv-bg-main);
+  color: var(--gv-text-primary);
+  font-family: var(--font-inter-sans);
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Interactive cursor consistency (Tailwind v4 preflight defaults buttons to default cursor) */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+select:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled {
+  cursor: not-allowed;
+}
+
+.tabular-data {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision Glass Surfaces */
+.gv-glass {
+  background: var(--gv-surface-glass);
+  border: 1px solid var(--gv-border-subtle);
+  box-shadow: var(--gv-shadow-glass);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+
+.gv-glass-dense {
+  background: var(--gv-surface-glass-dense);
+  border: 1px solid var(--gv-border-subtle);
+  box-shadow: var(--gv-shadow-glass);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+/* Subtle refined scrollbars inside HUD panels */
+.gv-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.gv-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.gv-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+.gv-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.45);
+}
+
+/* MapLibre clean integration (controls replaced by bespoke HUD) */
+.maplibregl-canvas {
+  outline: none;
+}
+
+.maplibregl-ctrl-bottom-right {
+  bottom: 58px !important;
+  right: 12px !important;
+  z-index: 10 !important;
+}
+
+.maplibregl-ctrl-attrib {
+  background: rgba(8, 13, 22, 0.72) !important;
+  color: rgba(148, 163, 184, 0.78) !important;
+  font-size: 9px !important;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+  padding: 1px 6px !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: rgba(203, 213, 225, 0.88) !important;
+}
+
+/* Focus ring accessibility */
+.gv-focus:focus-visible {
+  outline: 2px solid var(--gv-accent-cyan);
+  outline-offset: 2px;
+}
+
+/* Marker subtle pulsing for verified incidents only */
+@keyframes gv-incident-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.65);
+    opacity: 0;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes gv-sos-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0);
+  }
+}
+
+.gv-incident-ring {
+  animation: gv-incident-pulse 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.gv-sos-fab {
+  animation: gv-sos-pulse 2.4s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .gv-sos-fab {
+    animation: none;
+  }
+}
+
+.gv-preview-pin {
+  width: 28px;
+  height: 28px;
+  border: 2px solid white;
+  border-radius: 50%;
+  color: white;
+  font: 700 15px system-ui;
+  cursor: pointer;
+}
+.gv-preview-pin[data-selected="true"],
+.gv-preview-pin:focus-visible {
+  outline: 3px solid #67e8f9;
+  outline-offset: 3px;
 }
