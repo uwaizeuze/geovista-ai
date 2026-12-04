@@ -1,7 +1,7 @@
 "use client";
 
 import { PanelGrip } from "@/components/ui/PanelGrip";
-import { safetyIntent } from "@/lib/emergency";
+import { isUrgentSafetyIntent } from "@/lib/emergency";
 import { CHAT_STREAM_TYPE, readChatResponse } from "@/lib/ai/chat-stream";
 import { isDrivingPrompt, routeEndpoints } from "@/lib/ai/navigation-intent";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -256,10 +256,22 @@ export function GeoVistaAssistant({
   }, [stopRequest]);
 
   const sendPrompt = useCallback(
-    async (text: string, speakReply = false) => {
+    async (
+      text: string,
+      speakReply = false,
+      options?: { skipEmergencyRedirect?: boolean }
+    ) => {
       const trimmed = text.trim();
       if (!trimmed || requestRef.current) return;
-      if (onEmergency && safetyIntent.test(trimmed)) { setInput(""); onEmergency(trimmed); return; }
+      if (
+        onEmergency &&
+        !options?.skipEmergencyRedirect &&
+        isUrgentSafetyIntent(trimmed)
+      ) {
+        setInput("");
+        onEmergency(trimmed);
+        return;
+      }
       const request = new AbortController();
       requestRef.current = request;
       const previousTurns = messagesRef.current.filter((turn) => turn.id !== "welcome").slice(-6);
@@ -455,7 +467,7 @@ export function GeoVistaAssistant({
     if (open && externalPrompt && !busy) {
       const p = externalPrompt;
       onClearExternalPrompt();
-      void sendPrompt(p, false);
+      void sendPrompt(p, false, { skipEmergencyRedirect: true });
     }
   }, [busy, externalPrompt, onClearExternalPrompt, open, sendPrompt]);
 

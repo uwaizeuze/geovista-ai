@@ -10,6 +10,77 @@ interface AnchorEntry {
   beaconRing?: THREE.Mesh;
 }
 
+interface SharedTwinAssets {
+  marbleMat: THREE.MeshStandardMaterial;
+  stoneMat: THREE.MeshStandardMaterial;
+  emeraldAccent: THREE.MeshStandardMaterial;
+  cedarMat: THREE.MeshStandardMaterial;
+  terraceMat: THREE.MeshStandardMaterial;
+  ringMat: THREE.MeshBasicMaterial;
+  ringGeo: THREE.RingGeometry;
+}
+
+function createSharedTwinAssets(): SharedTwinAssets {
+  const ringGeo = new THREE.RingGeometry(24, 28, 32);
+  ringGeo.rotateX(-Math.PI / 2);
+
+  return {
+    marbleMat: new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.35,
+      metalness: 0.15,
+    }),
+    stoneMat: new THREE.MeshStandardMaterial({
+      color: 0xd6b88e,
+      roughness: 0.65,
+      metalness: 0.1,
+    }),
+    emeraldAccent: new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x059669,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+    }),
+    cedarMat: new THREE.MeshStandardMaterial({
+      color: 0x7c4a2d,
+      roughness: 0.75,
+    }),
+    terraceMat: new THREE.MeshStandardMaterial({
+      color: 0x166534,
+      roughness: 0.8,
+    }),
+    ringMat: new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+    }),
+    ringGeo,
+  };
+}
+
+function disposeUniqueGroupGeometries(
+  group: THREE.Group,
+  sharedRingGeo: THREE.BufferGeometry
+) {
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.geometry && obj.geometry !== sharedRingGeo) {
+      obj.geometry.dispose();
+    }
+  });
+}
+
+function unbindWebGL2VertexArray(gl: WebGLRenderingContext) {
+  // Three.js WebGLBindingStates.reset() returns early when currentState === defaultState,
+  // which can leave MapLibre's or Three's WebGL2 VAO bound across custom-layer boundaries.
+  if (
+    "bindVertexArray" in gl &&
+    typeof (gl as WebGL2RenderingContext).bindVertexArray === "function"
+  ) {
+    (gl as WebGL2RenderingContext).bindVertexArray(null);
+  }
+}
+
 /**
  * MapLibre GL v6 CustomLayerInterface rendered via Three.js sharing MapLibre's WebGL2 context.
  * Places procedural architectural silhouettes (`provenance: "procedural_3d"`) at verified WGS84 coordinates
@@ -24,36 +95,35 @@ export function createThreeDigitalTwinLayer(
   let scene: THREE.Scene | null = null;
   let renderer: THREE.WebGLRenderer | null = null;
   let mapRef: maplibregl.Map | null = null;
+  let assets: SharedTwinAssets | null = null;
   let anchors: AnchorEntry[] = [];
   let dirLight: THREE.DirectionalLight | null = null;
   let hemiLight: THREE.HemisphereLight | null = null;
   let lastBuiltSignature = "";
-  const clock = new THREE.Clock();
+  let disposed = false;
+  let shaderHealthFailed = false;
+  let removeContextLostListener: (() => void) | null = null;
 
-  function buildProceduralLandmark(dest: DestinationRecord): THREE.Group {
+  const startTimeMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const baseMatrix = new THREE.Matrix4();
+  const modelMatrix = new THREE.Matrix4();
+  const rotXMatrix = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+  const scaleVec = new THREE.Vector3();
+
+  function buildProceduralLandmark(
+    dest: DestinationRecord,
+    shared: SharedTwinAssets
+  ): THREE.Group {
     const group = new THREE.Group();
-
-    const marbleMat = new THREE.MeshStandardMaterial({
-      color: 0xf1f5f9,
-      roughness: 0.35,
-      metalness: 0.15,
-    });
-    const stoneMat = new THREE.MeshStandardMaterial({
-      color: 0xd6b88e,
-      roughness: 0.65,
-      metalness: 0.1,
-    });
-    const emeraldAccent = new THREE.MeshStandardMaterial({
-      color: 0x10b981,
-      emissive: 0x059669,
-      emissiveIntensity: 0.65,
-      roughness: 0.25,
-    });
-    const cedarMat = new THREE.MeshStandardMaterial({
-      color: 0x7c4a2d,
-      roughness: 0.75,
-    });
-
+    const {
+      marbleMat,
+      stoneMat,
+      emeraldAccent,
+      cedarMat,
+      terraceMat,
+      ringMat,
+      ringGeo,
+    } = shared;
     const type = dest.modelType ?? "urban_beacon";
 
     if (type === "shankaracharya_temple") {
@@ -97,7 +167,7 @@ export function createThreeDigitalTwinLayer(
       for (let t = 0; t < 3; t++) {
         const terrace = new THREE.Mesh(
           new THREE.BoxGeometry(72 - t * 8, 3, 28),
-          new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.8 })
+          terraceMat
         );
         terrace.position.set(0, 1.5 + t * 3.2, -t * 28);
         group.add(terrace);
@@ -136,15 +206,7 @@ export function createThreeDigitalTwinLayer(
       group.add(spire);
     }
 
-    // Subtle procedural telemetry ring at ground plane
-    const ringGeo = new THREE.RingGeometry(24, 28, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.65,
-      side: THREE.DoubleSide,
-    });
+    // Subtle procedural telemetry ring at ground plane (shared material & geometry)
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.y = 0.6;
     group.add(ring);
@@ -155,15 +217,16 @@ export function createThreeDigitalTwinLayer(
   }
 
   function rebuildAnchors(destinations: DestinationRecord[]) {
-    if (!scene) return;
+    if (!scene || !assets) return;
     for (const a of anchors) {
       scene.remove(a.group);
+      disposeUniqueGroupGeometries(a.group, assets.ringGeo);
     }
     anchors = [];
 
     const twinItems = destinations.filter((d) => d.has3dTwin);
     for (const dest of twinItems) {
-      const group = buildProceduralLandmark(dest);
+      const group = buildProceduralLandmark(dest, assets);
       scene.add(group);
       anchors.push({
         group,
@@ -182,7 +245,24 @@ export function createThreeDigitalTwinLayer(
     renderingMode: "3d",
 
     onAdd(map, gl) {
+      disposed = false;
+      shaderHealthFailed = false;
       mapRef = map;
+
+      if (gl.isContextLost()) {
+        return;
+      }
+
+      const canvas = map.getCanvas();
+      const onContextLost = () => {
+        shaderHealthFailed = true;
+      };
+      canvas.addEventListener("webglcontextlost", onContextLost, false);
+      removeContextLostListener = () => {
+        canvas.removeEventListener("webglcontextlost", onContextLost, false);
+      };
+
+      assets = createSharedTwinAssets();
       camera = new THREE.PerspectiveCamera();
       scene = new THREE.Scene();
 
@@ -192,18 +272,51 @@ export function createThreeDigitalTwinLayer(
       scene.add(hemiLight, dirLight);
 
       renderer = new THREE.WebGLRenderer({
-        canvas: map.getCanvas(),
+        canvas,
         context: gl,
         antialias: true,
       });
       renderer.autoClear = false;
+      renderer.debug.onShaderError = (
+        errorGl,
+        program,
+        vertexShader,
+        fragmentShader
+      ) => {
+        if (disposed || errorGl.isContextLost()) {
+          shaderHealthFailed = true;
+          return;
+        }
+        const programLog = (errorGl.getProgramInfoLog(program) || "").trim();
+        const vertexLog = (errorGl.getShaderInfoLog(vertexShader) || "").trim();
+        const fragmentLog = (errorGl.getShaderInfoLog(fragmentShader) || "").trim();
+        // Empty shader/program info logs on a shared MapLibre WebGL2 context indicate a transient context or
+        // VAO validation fault rather than a GLSL bug; disable custom 3D passes cleanly instead of spamming errors.
+        if (!programLog && !vertexLog && !fragmentLog) {
+          shaderHealthFailed = true;
+          return;
+        }
+        console.error("THREE.WebGLProgram shader error:", {
+          programLog,
+          vertexLog,
+          fragmentLog,
+        });
+      };
+
+      unbindWebGL2VertexArray(gl);
       rebuildAnchors(getDestinations());
     },
 
-    render(_gl, options) {
-      if (!renderer || !scene || !camera || !mapRef) return;
+    render(gl, options) {
+      if (disposed || shaderHealthFailed || !renderer || !scene || !camera || !mapRef) {
+        return;
+      }
+      if (gl.isContextLost()) return;
       if (!isEnabled()) return;
       if (mapRef.getZoom() < 10.2) return;
+
+      const canvas = mapRef.getCanvas();
+      if (!canvas || canvas.width === 0 || canvas.height === 0) return;
 
       const destinations = getDestinations();
       const sig = destinations
@@ -213,6 +326,7 @@ export function createThreeDigitalTwinLayer(
       if (sig !== lastBuiltSignature) {
         rebuildAnchors(destinations);
       }
+      if (anchors.length === 0) return;
 
       if (dirLight && hemiLight) {
         const night = isNightMode();
@@ -221,14 +335,21 @@ export function createThreeDigitalTwinLayer(
         hemiLight.intensity = night ? 0.75 : 1.45;
       }
 
-      const elapsed = clock.getElapsedTime();
-      const baseMatrix = new THREE.Matrix4().fromArray(
-        options.defaultProjectionData.mainMatrix
-      );
+      const elapsed =
+        ((typeof performance !== "undefined" ? performance.now() : Date.now()) -
+          startTimeMs) *
+        0.001;
+      baseMatrix.fromArray(options.defaultProjectionData.mainMatrix);
 
+      // Drain any stale GL error and unbind active VAO before handing GL state to Three.js
+      for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++) {
+        // intentionally bounded drain
+      }
+      unbindWebGL2VertexArray(gl);
       renderer.resetState();
 
       for (const item of anchors) {
+        if (shaderHealthFailed || gl.isContextLost()) break;
         const terrainElev = mapRef.queryTerrainElevation([item.lng, item.lat]) ?? 0;
         const mc = maplibregl.MercatorCoordinate.fromLngLat(
           [item.lng, item.lat],
@@ -242,12 +363,13 @@ export function createThreeDigitalTwinLayer(
         }
 
         // Convert Three.js Y-up local geometry to MapLibre Z-up Mercator space
-        const modelMatrix = new THREE.Matrix4()
+        scaleVec.set(scale, -scale, scale);
+        modelMatrix
           .makeTranslation(mc.x, mc.y, mc.z)
-          .scale(new THREE.Vector3(scale, -scale, scale))
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+          .scale(scaleVec)
+          .multiply(rotXMatrix);
 
-        camera.projectionMatrix = baseMatrix.clone().multiply(modelMatrix);
+        camera.projectionMatrix.copy(baseMatrix).multiply(modelMatrix);
 
         // Render only this anchor per projection matrix pass
         for (const other of anchors) {
@@ -259,27 +381,39 @@ export function createThreeDigitalTwinLayer(
       for (const other of anchors) {
         other.group.visible = true;
       }
+      unbindWebGL2VertexArray(gl);
     },
 
     onRemove() {
-      if (scene) {
-        scene.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.geometry?.dispose();
-            if (Array.isArray(obj.material)) {
-              obj.material.forEach((m) => m.dispose());
-            } else {
-              obj.material?.dispose();
-            }
-          }
-        });
+      disposed = true;
+      removeContextLostListener?.();
+      removeContextLostListener = null;
+
+      if (scene && assets) {
+        for (const a of anchors) {
+          scene.remove(a.group);
+          disposeUniqueGroupGeometries(a.group, assets.ringGeo);
+        }
+      }
+      if (assets) {
+        assets.marbleMat.dispose();
+        assets.stoneMat.dispose();
+        assets.emeraldAccent.dispose();
+        assets.cedarMat.dispose();
+        assets.terraceMat.dispose();
+        assets.ringMat.dispose();
+        assets.ringGeo.dispose();
+        assets = null;
       }
       renderer?.dispose();
       anchors = [];
       scene = null;
       camera = null;
       renderer = null;
+      dirLight = null;
+      hemiLight = null;
       mapRef = null;
+      lastBuiltSignature = "";
     },
   };
 }
