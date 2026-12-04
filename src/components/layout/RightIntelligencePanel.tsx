@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   RefreshCw,
   PanelRightClose,
@@ -11,7 +12,7 @@ import {
   LocateFixed,
 } from "lucide-react";
 import type { CityIntelligenceBundle } from "@/lib/providers/orchestrator";
-import type { DestinationRecord, OsmPoiRecord, RouteResult } from "@/lib/types/geo";
+import type { DestinationRecord, OsmPoiRecord, RoadCorridorFeature, RoadIncidentRecord, RouteResult } from "@/lib/types/geo";
 import { cn, formatLocalTime } from "@/lib/utils";
 import { DataFreshness } from "@/components/ui/DataFreshness";
 import { GlassPanel } from "@/components/ui/GlassPanel";
@@ -28,6 +29,10 @@ interface RightIntelligencePanelProps {
   bundle: CityIntelligenceBundle;
   osmPois: OsmPoiRecord[];
   activeRoute: RouteResult | null;
+  selectedRoad?: RoadCorridorFeature | null;
+  selectedIncident?: RoadIncidentRecord | null;
+  jamOnly?: boolean;
+  simulationMode?: boolean;
   loading: boolean;
   tempUnit: "C" | "F";
   collapsed: boolean;
@@ -41,13 +46,21 @@ interface RightIntelligencePanelProps {
   onComputeRoute: (originSlug: string, destSlug: string) => Promise<void>;
   onClearRoute: () => void;
   onPlanRoute?: () => void;
-  onFlyToCorridor?: (corridor: CityIntelligenceBundle["traffic"]["corridors"][number]) => void;
+  onFlyToCorridor?: (corridor: RoadCorridorFeature) => void;
+  onFlyToIncident?: (incident: RoadIncidentRecord) => void;
+  onToggleJamOnly?: () => void;
+  onToggleSimulation?: () => void;
+  onClearTrafficSelection?: () => void;
 }
 
 export function RightIntelligencePanel({
   bundle,
   osmPois,
   activeRoute,
+  selectedRoad,
+  selectedIncident,
+  jamOnly = false,
+  simulationMode = false,
   loading,
   tempUnit,
   collapsed,
@@ -62,6 +75,10 @@ export function RightIntelligencePanel({
   onClearRoute,
   onPlanRoute,
   onFlyToCorridor,
+  onFlyToIncident,
+  onToggleJamOnly,
+  onToggleSimulation,
+  onClearTrafficSelection,
 }: RightIntelligencePanelProps) {
   const [uncontrolledTab, setUncontrolledTab] = useState<IntelTab>("all");
   const activeTab = controlledTab ?? uncontrolledTab;
@@ -70,6 +87,7 @@ export function RightIntelligencePanel({
     onTabChange?.(next);
   };
   const [, setClockTick] = useState(0);
+  const reducedMotion = useReducedMotion();
 
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -111,8 +129,15 @@ export function RightIntelligencePanel({
   }
 
   return (
-    <aside
+    <motion.aside
+      initial={reducedMotion ? false : { opacity: 0, x: 14 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: reducedMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
       aria-label={`${bundle.city.name} intelligence dashboard`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       className="pointer-events-auto fixed bottom-[66px] left-3 right-3 z-30 flex max-h-[64dvh] flex-col md:bottom-auto md:left-auto md:right-4 md:top-[108px] md:z-20 md:max-h-[calc(100dvh-188px)] md:w-[356px] lg:top-[68px] lg:max-h-[calc(100dvh-168px)] lg:w-[368px]"
     >
       <GlassPanel className="flex max-h-full flex-col overflow-hidden">
@@ -213,11 +238,19 @@ export function RightIntelligencePanel({
               traffic={bundle.traffic}
               destinations={bundle.destinations}
               activeRoute={activeRoute}
+              selectedRoad={selectedRoad}
+              selectedIncident={selectedIncident}
+              jamOnly={jamOnly}
+              simulationMode={simulationMode}
               mounted={mounted}
               onComputeRoute={onComputeRoute}
               onClearRoute={onClearRoute}
               onPlanRoute={onPlanRoute}
               onFlyToCorridor={onFlyToCorridor}
+              onFlyToIncident={onFlyToIncident}
+              onToggleJamOnly={onToggleJamOnly}
+              onToggleSimulation={onToggleSimulation}
+              onClearSelection={onClearTrafficSelection}
             />
           )}
 
@@ -261,7 +294,9 @@ export function RightIntelligencePanel({
                     <a
                       href={evt.sourceUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
                       className="mt-1 inline-flex items-center gap-1 text-[10px] text-[#22D3EE] hover:underline"
                     >
                       {evt.source} <ExternalLink className="h-2.5 w-2.5" />
@@ -282,7 +317,9 @@ export function RightIntelligencePanel({
                     <a
                       href={adv.sourceUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
                       className="mt-1 inline-flex items-center gap-1 text-[10px] text-[#FBBF24] hover:underline"
                     >
                       {adv.source} <ExternalLink className="h-2.5 w-2.5" />
@@ -294,6 +331,6 @@ export function RightIntelligencePanel({
           )}
         </div>
       </GlassPanel>
-    </aside>
+    </motion.aside>
   );
 }

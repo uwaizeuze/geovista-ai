@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Compass, Image as ImageIcon, MapPin, RotateCcw } from "lucide-react";
 import type { DestinationRecord, OsmPoiRecord, PlaceImageInfo } from "@/lib/types/geo";
 import { destinationLabel, osmPoiLabel } from "@/components/map/PlaceLabels";
@@ -47,6 +48,7 @@ type Entry = {
 };
 
 function DiscoveryCard({ entry, loadImage }: { entry: Entry; loadImage: boolean }) {
+  const reducedMotion = useReducedMotion();
   const imageBox = useRef<HTMLDivElement | null>(null);
   const [photo, setPhoto] = useState<PlaceImageInfo | null | undefined>(undefined);
   const { name, slug, lat, lng } = entry;
@@ -85,7 +87,12 @@ function DiscoveryCard({ entry, loadImage }: { entry: Entry; loadImage: boolean 
   ].filter(Boolean);
 
   return (
-    <article className="relative grid min-w-0 grid-cols-[1fr_auto] gap-2 rounded-xl border border-white/[0.08] bg-[#162131] p-2.5">
+    <motion.article
+      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reducedMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+      className="relative grid min-w-0 grid-cols-[1fr_auto] gap-2 rounded-xl border border-white/[0.08] bg-[#162131] p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#22D3EE]/35 hover:shadow-[0_10px_24px_-12px_rgba(34,211,238,0.3)]"
+    >
       <div className="min-w-0">
         <p className="text-[10px] capitalize tracking-wide text-[#7DD3FC]">{entry.category}</p>
         <button
@@ -105,14 +112,14 @@ function DiscoveryCard({ entry, loadImage }: { entry: Entry; loadImage: boolean 
       {loadImage && photo !== null && (
         <div ref={imageBox} className="relative flex h-14 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#0B1220]">
           {photo ? (
-            <a href={photo.sourceUrl} target="_blank" rel="noreferrer" title={photo.attribution} aria-label={`Photo source for ${entry.name}`} className="gv-focus h-full w-full">
+            <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} title={photo.attribution} aria-label={`Photo source for ${entry.name}`} className="gv-focus h-full w-full">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photo.thumbnailUrl ?? photo.imageUrl} alt={photo.title} onError={() => setPhoto(null)} loading="lazy" className="h-full w-full object-cover" />
             </a>
           ) : <ImageIcon className="h-4 w-4 text-slate-500" aria-hidden="true" />}
         </div>
       )}
-    </article>
+    </motion.article>
   );
 }
 

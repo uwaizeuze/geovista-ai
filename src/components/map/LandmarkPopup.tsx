@@ -144,6 +144,10 @@ export function LandmarkPopup({
         transition={{ duration: reducedMotion ? 0 : 0.18 }}
         role="dialog"
         aria-labelledby={`${tabId}-name`}
+        onPointerDown={(event) => event.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
         className={cn(
           "gv-glass-dense pointer-events-auto fixed inset-x-3 bottom-[var(--gv-bottom-sheet-offset,4.5rem)] mx-auto flex max-h-[min(70dvh,43rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#162131]/95 shadow-2xl md:right-auto md:mx-0 md:w-[360px] xl:w-[400px]",
           leftPanelOpen ? "md:left-[var(--gv-place-left,19.5rem)]" : "md:left-4"
@@ -152,7 +156,10 @@ export function LandmarkPopup({
         <div className="flex shrink-0 items-center gap-1 border-b border-white/[0.08] px-2 py-1">
           <div
             className="flex min-h-8 flex-1 touch-none cursor-grab select-none items-center gap-2 rounded-lg px-2 text-xs text-slate-300 hover:bg-white/5 active:cursor-grabbing"
-            onPointerDown={(event) => dragControls.start(event)}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              dragControls.start(event);
+            }}
           >
             <GripHorizontal className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
             {collapsed ? <span className="line-clamp-1 text-left">{displayName}</span> : <span>Move place card</span>}
@@ -173,7 +180,7 @@ export function LandmarkPopup({
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={image.imageUrl} alt={image.title} onError={() => setImage(null)} decoding="async" className="h-full w-full object-cover" />
-                    <a href={image.sourceUrl} target="_blank" rel="noreferrer" className="gv-focus absolute bottom-2 right-2 inline-flex max-w-[90%] items-center gap-1 rounded-md bg-[#080D16]/95 px-2 py-1 text-[10px] text-slate-100">
+                    <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className="gv-focus absolute bottom-2 right-2 inline-flex max-w-[90%] items-center gap-1 rounded-md bg-[#080D16]/95 px-2 py-1 text-[10px] text-slate-100">
                       <span className="truncate">{image.isNearby ? `Nearby photo · ${image.title}` : image.attribution}</span><ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                     </a>
                   </>
@@ -274,12 +281,12 @@ export function LandmarkPopup({
                 {tab === "History" && (
                   <>
                     <p>{destination.description || "No history is documented in this place record."}</p>
-                    {image && !image.isNearby && <a href={image.sourceUrl} target="_blank" rel="noreferrer" className="gv-focus inline-flex items-center gap-1 text-cyan-200 hover:underline">{image.attribution}<ExternalLink className="h-3 w-3" /></a>}
+                    {image && !image.isNearby && <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className="gv-focus inline-flex items-center gap-1 text-cyan-200 hover:underline">{image.attribution}<ExternalLink className="h-3 w-3" /></a>}
                   </>
                 )}
                 {tab === "Travel" && (
                   <dl className="space-y-2">
-                    <div className="flex items-start gap-2"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" /><div><dt className="sr-only">Coordinates</dt><dd><a href={coordinatesLink(lat, lng)} target="_blank" rel="noreferrer" className="gv-focus text-cyan-200 hover:underline">{formatCoordinates(lat, lng)}</a>{distance >= 0.1 && ` · ${distance.toFixed(1)} km straight-line from map area`}</dd></div></div>
+                    <div className="flex items-start gap-2"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" /><div><dt className="sr-only">Coordinates</dt><dd><a href={coordinatesLink(lat, lng)} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className="gv-focus text-cyan-200 hover:underline">{formatCoordinates(lat, lng)}</a>{distance >= 0.1 && ` · ${distance.toFixed(1)} km straight-line from map area`}</dd></div></div>
                     {route && route.freshness !== "unavailable" && <div><dt className="text-[10px] text-slate-400">Selected route</dt><dd>{route.distanceKm.toFixed(1)} km · {Math.round(route.trafficAdjustedMinutes ?? route.durationMinutes)} min estimated</dd></div>}
                     <div><dt className="text-[10px] text-slate-400">Listed visiting hours</dt><dd>{displayHours ?? "Unavailable"}</dd></div>
                     <div><dt className="text-[10px] text-slate-400">Entry fee</dt><dd>{fee ?? "Unavailable"}</dd></div>

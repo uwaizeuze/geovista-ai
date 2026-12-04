@@ -1,0 +1,53 @@
+{
+  "name": "GeoVista AI — Kashmir Local Events Discovery",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 12 }] } },
+      "id": "events-cron",
+      "name": "Every 12 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/intelligence/city?city=srinagar",
+        "options": { "timeout": 12000 }
+      },
+      "id": "events-fetch",
+      "name": "Query Active City Advisories & Events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/automation/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ goal: 'Verify local events and active public advisories in Kashmir', citySlug: 'srinagar', requireApproval: false }) }}",
+        "options": { "timeout": 18000 }
+      },
+      "id": "events-callback",
+      "name": "Verify Events via Autonomous Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    }
+  ],
+  "connections": {
+    "Every 12 Hours": { "main": [[{ "node": "Query Active City Advisories & Events", "type": "main", "index": 0 }]] },
+    "Query Active City Advisories & Events": { "main": [[{ "node": "Verify Events via Autonomous Agent", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "kashmir-events"]
+}

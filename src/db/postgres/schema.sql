@@ -274,6 +274,50 @@ CREATE TABLE IF NOT EXISTS travel_itineraries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS booking_requests (
+  id TEXT PRIMARY KEY,
+  idempotency_key TEXT UNIQUE,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  city_slug TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('hotel', 'restaurant', 'activity', 'transport')),
+  provider TEXT NOT NULL,
+  property_name TEXT NOT NULL,
+  summary_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  estimated_total_inr DOUBLE PRECISION,
+  confirmation_ref TEXT,
+  booking_url TEXT,
+  status TEXT NOT NULL CHECK (status IN ('draft', 'awaiting_approval', 'referred', 'confirmed', 'cancelled', 'unavailable')),
+  requires_approval BOOLEAN NOT NULL DEFAULT TRUE,
+  approved_by TEXT,
+  approved_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS rescue_reports (
+  id TEXT PRIMARY KEY,
+  idempotency_key TEXT UNIQUE,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  city_slug TEXT NOT NULL,
+  category TEXT NOT NULL,
+  animal_type TEXT NOT NULL,
+  description TEXT NOT NULL,
+  urgency TEXT NOT NULL CHECK (urgency IN ('critical', 'urgent', 'standard')),
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION,
+  location_label TEXT NOT NULL,
+  organization_id TEXT,
+  organization_name TEXT,
+  organization_phone TEXT,
+  reporter_contact_redacted TEXT,
+  consent_given BOOLEAN NOT NULL DEFAULT FALSE,
+  ai_classification_note TEXT,
+  safety_guidance TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('draft', 'awaiting_confirmation', 'submitted', 'acknowledged', 'in_progress', 'resolved', 'unable_to_contact')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 7. Data Source Metadata & Health
 CREATE TABLE IF NOT EXISTS data_source_metadata (
   id TEXT PRIMARY KEY,

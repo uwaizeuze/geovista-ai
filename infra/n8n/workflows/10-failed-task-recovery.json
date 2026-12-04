@@ -1,0 +1,75 @@
+{
+  "name": "GeoVista AI — Failed Task Recovery",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 30 }] } },
+      "id": "recovery-cron",
+      "name": "Every 30 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/automation/control-center",
+        "options": { "timeout": 10000 }
+      },
+      "id": "recovery-read",
+      "name": "Inspect Control Center Telemetry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const snap = $input.first().json;\nconst tasks = Array.isArray(snap.tasks) ? snap.tasks : [];\nconst staticData = $getWorkflowStaticData('global');\nstaticData.retriedIds = staticData.retriedIds || {};\nconst candidate = tasks.find(t => t.status === 'failed' && !staticData.retriedIds[t.id]);\nif (!candidate) {\n  return [{ json: { hasRetry: false } }];\n}\nstaticData.retriedIds[candidate.id] = Date.now();\nreturn [{ json: { hasRetry: true, goal: candidate.goal, citySlug: candidate.citySlug || 'srinagar', originalTaskId: candidate.id } }];"
+      },
+      "id": "recovery-pick",
+      "name": "Select Unretried Failed Task",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "conditions": { "boolean": [{ "value1": "={{ $json.hasRetry }}", "value2": true }] }
+      },
+      "id": "recovery-if",
+      "name": "If Recoverable Task Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/automation/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ goal: $json.goal, citySlug: $json.citySlug, requireApproval: false }) }}",
+        "options": { "timeout": 20000 }
+      },
+      "id": "recovery-replay",
+      "name": "Replay Task via LangGraph",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 220]
+    }
+  ],
+  "connections": {
+    "Every 30 Minutes": { "main": [[{ "node": "Inspect Control Center Telemetry", "type": "main", "index": 0 }]] },
+    "Inspect Control Center Telemetry": { "main": [[{ "node": "Select Unretried Failed Task", "type": "main", "index": 0 }]] },
+    "Select Unretried Failed Task": { "main": [[{ "node": "If Recoverable Task Exists", "type": "main", "index": 0 }]] },
+    "If Recoverable Task Exists": { "main": [[{ "node": "Replay Task via LangGraph", "type": "main", "index": 0 }], []] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "recovery"]
+}

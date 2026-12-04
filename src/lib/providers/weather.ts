@@ -206,14 +206,14 @@ async function fetchOpenMeteo(lat: number, lng: number, citySlug: string): Promi
   url.searchParams.set("forecast_days", "5");
 
   let res = await fetch(url.toString(), {
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(4500),
     headers: { Accept: "application/json" },
   });
 
   if (!res.ok && res.status >= 500) {
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 300));
     res = await fetch(url.toString(), {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(4500),
       headers: { Accept: "application/json" },
     });
   }

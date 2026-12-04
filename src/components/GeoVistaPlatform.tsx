@@ -13,6 +13,8 @@ import {
   type LayerToggles,
   type MapUIAction,
   type OsmPoiRecord,
+  type RoadCorridorFeature,
+  type RoadIncidentRecord,
   type RouteResult,
   type WeatherSimulationCondition,
 } from "@/lib/types/geo";
@@ -22,6 +24,7 @@ import type {
   ViewportTelemetry,
 } from "@/components/map/GeoVistaMap";
 import { EmergencyPanel } from "@/components/layout/EmergencyPanel";
+import { AgentControlCenter } from "@/components/automation/AgentControlCenter";
 import { NavigationPanel } from "@/components/layout/NavigationPanel";
 import { TopNavigation } from "@/components/layout/TopNavigation";
 import { LeftNavigationRail, type RailSection } from "@/components/layout/LeftNavigationRail";
@@ -77,7 +80,7 @@ export function GeoVistaPlatform({
   const [layers, setLayers] = useState<LayerToggles>(DEFAULT_LAYER_TOGGLES);
 
   // Responsive Panel States (null until client viewport measured, or derived cleanly via matchMedia)
-  const [panel, setPanel] = useState<"layers" | "intelligence" | "navigation" | "assistant" | "sos" | null>(null);
+  const [panel, setPanel] = useState<"layers" | "intelligence" | "navigation" | "assistant" | "sos" | "automation" | null>(null);
   const [requestedIntelTab, setRequestedIntelTab] = useState<IntelTab>("all");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const leftCollapsed = panel !== "layers";
@@ -87,6 +90,9 @@ export function GeoVistaPlatform({
   const togglePanel = (next: NonNullable<typeof panel>) => setPanel(current => current === next ? null : next);
 
   const [selectedDest, setSelectedDest] = useState<DestinationRecord | null>(null);
+  const [selectedRoad, setSelectedRoad] = useState<RoadCorridorFeature | null>(null);
+  const [selectedIncident, setSelectedIncident] = useState<RoadIncidentRecord | null>(null);
+  const [trafficJamOnly, setTrafficJamOnly] = useState(false);
   const [dioramaDest, setDioramaDest] = useState<DestinationRecord | null>(null);
   const [focusedPlace, setFocusedPlace] = useState<PhotoPlace | null>(null);
   const [guidanceStep,setGuidanceStep]=useState<number|null>(null);
@@ -870,6 +876,8 @@ export function GeoVistaPlatform({
           corridors={bundle.traffic.corridors}
           incidents={bundle.traffic.incidents}
           trafficCoverageStatus={bundle.traffic.coverageStatus}
+          trafficProvider={bundle.traffic.provider}
+          trafficJamOnly={trafficJamOnly}
           activeRoute={activeRoute}
           userPosition={browserPosition}
           weather={bundle.weather}
@@ -881,6 +889,18 @@ export function GeoVistaPlatform({
           onIntroFinished={() => setPlayIntro(false)}
           onSelectDestination={handleSelectDestination}
           onSelectOsmPoi={handleSelectOsmPoi}
+          onSelectRoad={(road) => {
+            setSelectedRoad(road);
+            setSelectedIncident(null);
+            setRequestedIntelTab("traffic");
+            setPanel("intelligence");
+          }}
+          onSelectIncident={(inc) => {
+            setSelectedIncident(inc);
+            setSelectedRoad(null);
+            setRequestedIntelTab("traffic");
+            setPanel("intelligence");
+          }}
           onViewportMove={setViewport}
           onCursorMove={setCursorCoords}
         />
@@ -889,8 +909,17 @@ export function GeoVistaPlatform({
       <button
         type="button"
         aria-label="Open emergency assistance"
-        onClick={() => { setSafetyQuery(""); setPanel("sos"); }}
-        className="gv-sos-fab absolute bottom-[8.25rem] right-3 z-50 min-h-11 rounded-full border border-[#EF4444]/70 bg-[#EF4444]/20 px-4 text-sm font-bold tracking-wide text-[#FECACA] shadow-[0_8px_28px_-8px_rgba(239,68,68,0.55)] backdrop-blur-md transition hover:bg-[#EF4444]/30 sm:right-5"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setSafetyQuery("");
+          setPanel("sos");
+        }}
+        className={`gv-sos-fab absolute bottom-[8.25rem] right-3 z-50 min-h-11 items-center rounded-full border border-[#EF4444] bg-[#991B1B]/95 px-4 text-sm font-bold tracking-wide text-white shadow-[0_10px_28px_-6px_rgba(239,68,68,0.65)] backdrop-blur-md transition hover:bg-[#DC2626] sm:right-5 ${
+          panel !== null || selectedDest !== null || authModalOpen || settingsOpen
+            ? "hidden"
+            : "inline-flex"
+        }`}
       >
         SOS
       </button>
@@ -980,8 +1009,10 @@ export function GeoVistaPlatform({
               ? "directions"
               : panel === "sos"
                 ? "sos"
-                : panel === "layers"
-                  ? "layers"
+                : panel === "automation"
+                  ? "automation"
+                  : panel === "layers"
+                    ? "layers"
                   : panel === "intelligence"
                     ? requestedIntelTab === "weather"
                       ? "weather"
@@ -1039,6 +1070,9 @@ export function GeoVistaPlatform({
               setSafetyQuery("");
               togglePanel("sos");
               break;
+            case "automation":
+              togglePanel("automation");
+              break;
             case "layers":
               togglePanel("layers");
               break;
@@ -1073,12 +1107,16 @@ export function GeoVistaPlatform({
         onFlyToDestination={handleSelectDestination}
       />
 
-      {/* D. CONTEXTUAL RIGHT INTELLIGENCE PANEL (hidden when AI drawer is open on desktop) */}
-      {!aiOpen && (
+      {/* D. CONTEXTUAL RIGHT INTELLIGENCE PANEL (hidden when AI drawer or Agent Hub is open) */}
+      {!aiOpen && panel !== "automation" && (
         <RightIntelligencePanel
           bundle={bundle}
           osmPois={combinedOsmPois}
           activeRoute={activeRoute}
+          selectedRoad={selectedRoad}
+          selectedIncident={selectedIncident}
+          jamOnly={trafficJamOnly}
+          simulationMode={layers.simulationMode}
           loading={loadingIntel}
           tempUnit={tempUnit}
           collapsed={rightCollapsed}
@@ -1104,10 +1142,23 @@ export function GeoVistaPlatform({
             setPanel("navigation");
           }}
           onFlyToCorridor={(corridor) => {
+            setSelectedRoad(corridor);
+            setSelectedIncident(null);
             const mid =
               corridor.coordinates[Math.floor(corridor.coordinates.length / 2)] ??
               bundle.city.center;
             flyTo(mid[0], mid[1], 14.6, 60, 20);
+          }}
+          onFlyToIncident={(incident) => {
+            setSelectedIncident(incident);
+            setSelectedRoad(null);
+            flyTo(incident.lng, incident.lat, 15.2, 58, 15);
+          }}
+          onToggleJamOnly={() => setTrafficJamOnly((prev) => !prev)}
+          onToggleSimulation={() => handleToggleLayer("simulationMode")}
+          onClearTrafficSelection={() => {
+            setSelectedRoad(null);
+            setSelectedIncident(null);
           }}
         />
       )}
@@ -1145,6 +1196,10 @@ export function GeoVistaPlatform({
         <aside
           data-workspace-inspector
           aria-label="Route planner"
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
           className="gv-glass-dense gv-scroll absolute inset-x-2 bottom-16 z-40 max-h-[calc(100dvh-148px)] overflow-y-auto rounded-2xl border border-white/12 shadow-2xl sm:inset-x-auto sm:bottom-auto sm:left-[68px] sm:top-[68px] sm:w-[26rem]"
         >
           {routingFromLocation && (
@@ -1303,10 +1358,19 @@ export function GeoVistaPlatform({
         cursorCoords={cursorCoords}
         trafficStatus={bundle.traffic.coverageStatus}
         trafficProvider={bundle.traffic.provider}
+        jamCount={
+          bundle.traffic.corridors.filter((c) =>
+            ["congested", "severe", "very_slow", "closed"].includes(c.trafficLevel)
+          ).length
+        }
+        jamOnly={trafficJamOnly}
+        simulationMode={layers.simulationMode}
         dataFreshness={bundle.traffic.freshness}
         dataTimestamp={bundle.traffic.fetchedAt}
         activeLayersCount={activeLayersCount}
         aiOpen={aiOpen}
+        automationOpen={panel === "automation"}
+        showInlineSos={panel !== null || selectedDest !== null || authModalOpen || settingsOpen}
         leftCollapsed={leftCollapsed}
         rightCollapsed={rightCollapsed}
         onZoomIn={() => mapHandleRef.current?.zoomIn()}
@@ -1320,13 +1384,42 @@ export function GeoVistaPlatform({
         }}
         onCaptureScreenshot={() => void handleCaptureScreenshot()}
         onToggleAI={() => togglePanel("assistant")}
+        onToggleAutomation={() => togglePanel("automation")}
+        onOpenSOS={() => {
+          setSafetyQuery("");
+          togglePanel("sos");
+        }}
         onStartVoiceAI={() => {
           setPanel("assistant");
           setVoiceStartNonce((n) => n + 1);
         }}
         onToggleLeftMobile={() => togglePanel("layers")}
         onToggleRightMobile={() => togglePanel("intelligence")}
+        onToggleJamOnly={() => setTrafficJamOnly((prev) => !prev)}
+        onToggleSimulation={() => handleToggleLayer("simulationMode")}
       />
+
+      <AnimatePresence>
+        {panel === "automation" && (
+          <AgentControlCenter
+            citySlug={bundle.city.slug}
+            cityName={bundle.city.name}
+            currentUserRole={currentUser?.role}
+            onFlyToCoords={(lng, lat) => {
+              flyTo(lng, lat, 14.8, is2DMode ? 0 : 58, 18);
+            }}
+            onOpenEmergency={(q) => {
+              setSafetyQuery(q);
+              setPanel("sos");
+            }}
+            onOpenIntelTab={(tab) => {
+              setRequestedIntelTab(tab);
+              setPanel("intelligence");
+            }}
+            onClose={() => setPanel(null)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* CONVERSATIONAL AI ASSISTANT DRAWER */}
       <GeoVistaAssistant

@@ -93,7 +93,12 @@ select:disabled {
   -webkit-backdrop-filter: blur(20px) saturate(140%);
 }
 
-/* Subtle refined scrollbars inside HUD panels */
+/* Subtle refined scrollbars inside HUD panels + mobile touch isolation */
+.gv-scroll {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
 .gv-scroll::-webkit-scrollbar {
   width: 5px;
   height: 5px;

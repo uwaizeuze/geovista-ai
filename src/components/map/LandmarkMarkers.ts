@@ -3,6 +3,7 @@ import type {
   DestinationRecord,
   LayerToggles,
   OsmPoiRecord,
+  RoadCorridorFeature,
   RoadIncidentRecord,
 } from "@/lib/types/geo";
 import { destinationLabel, osmPoiLabel } from "@/components/map/PlaceLabels";
@@ -136,13 +137,16 @@ export class GeospatialMarkerController {
   private currentParams: {
     destinations: DestinationRecord[];
     osmPois: OsmPoiRecord[];
+    corridors?: RoadCorridorFeature[];
     incidents: RoadIncidentRecord[];
     layers: LayerToggles;
+    trafficJamOnly?: boolean;
     selectedDestinationId: string | null;
     focusedPlace?: PhotoPlace | null;
     highlightedIds: string[];
     onSelectDestination: (dest: DestinationRecord) => void;
     onSelectOsmPoi?: (poi: OsmPoiRecord) => void;
+    onSelectRoad?: (road: RoadCorridorFeature) => void;
     onSelectIncident?: (incident: RoadIncidentRecord) => void;
   } | null = null;
 
@@ -312,7 +316,86 @@ export class GeospatialMarkerController {
       }
     }
 
-    // Verified or Simulated Traffic Incidents
+    // Verified or Simulated Traffic Incidents + Collision-Avoidant Jam Callouts
+    if (p.layers.traffic && p.layers.roads && p.corridors?.length) {
+      const jamRank: Record<string, number> = {
+        closed: 5,
+        very_slow: 4,
+        severe: 3,
+        congested: 2,
+        moderate: 1,
+      };
+      const jammedCorridors = p.corridors
+        .filter((road) => road.coordinates.length >= 2 && (jamRank[road.trafficLevel] ?? 0) >= (p.trafficJamOnly ? 1 : 2))
+        .sort((a, b) => (jamRank[b.trafficLevel] ?? 0) - (jamRank[a.trafficLevel] ?? 0) || (b.delayMinutes ?? 0) - (a.delayMinutes ?? 0));
+
+      const placedJamPts: Array<{ x: number; y: number }> = [];
+      let mountedJams = 0;
+
+      for (const road of jammedCorridors) {
+        if (mountedJams >= 6) break;
+        const mid = road.coordinates[Math.floor(road.coordinates.length / 2)];
+        if (!mid) continue;
+        const pt = this.map.project([mid[0], mid[1]]);
+        // Prevent overlapping badges on adjacent short corridors so road stripes remain clearly visible
+        if (placedJamPts.some((prev) => Math.hypot(prev.x - pt.x, prev.y - pt.y) < 88)) {
+          continue;
+        }
+        placedJamPts.push({ x: pt.x, y: pt.y });
+        mountedJams += 1;
+
+        const isCritical = road.trafficLevel === "closed" || road.trafficLevel === "very_slow" || road.trafficLevel === "severe";
+        const speedText = road.currentSpeedKmh != null ? `${road.currentSpeedKmh} km/h` : road.trafficLevel.toUpperCase();
+        const delayText = road.delayMinutes ? ` · +${road.delayMinutes}m` : "";
+        const badgePrefix =
+          road.trafficLevel === "closed"
+            ? "ROAD CLOSED"
+            : road.trafficLevel === "very_slow" || road.trafficLevel === "severe"
+              ? "SEVERE JAM"
+              : road.trafficLevel === "congested"
+                ? "TRAFFIC JAM"
+                : "SLOW";
+
+        const wrap = document.createElement("button");
+        wrap.type = "button";
+        wrap.className = "gv-focus group flex flex-col items-center";
+        wrap.title = `${road.name} · ${speedText}${delayText}`;
+        wrap.setAttribute("aria-label", `${badgePrefix} on ${road.name}: ${speedText}${delayText}`);
+
+        const pill = document.createElement("span");
+        pill.className = isCritical
+          ? "flex items-center gap-1 rounded-full border border-rose-400/85 bg-[#2A0B14]/95 px-2.5 py-0.5 text-[10px] font-bold text-rose-100 shadow-[0_6px_18px_-4px_rgba(239,68,68,0.75)] transition group-hover:scale-105"
+          : "flex items-center gap-1 rounded-full border border-orange-400/85 bg-[#271306]/95 px-2.5 py-0.5 text-[10px] font-bold text-orange-100 shadow-[0_6px_18px_-4px_rgba(249,115,22,0.65)] transition group-hover:scale-105";
+        pill.textContent = `${road.isSimulated ? "DEMO · " : ""}${badgePrefix} · ${speedText}${delayText}`;
+
+        const pointerStem = document.createElement("span");
+        pointerStem.className = isCritical ? "h-2 w-0.5 bg-rose-400/90" : "h-2 w-0.5 bg-orange-400/90";
+
+        const anchorDot = document.createElement("span");
+        anchorDot.className = isCritical
+          ? "h-2 w-2 rounded-full border border-white bg-rose-500"
+          : "h-2 w-2 rounded-full border border-white bg-orange-500";
+
+        wrap.appendChild(pill);
+        wrap.appendChild(pointerStem);
+        wrap.appendChild(anchorDot);
+
+        const stop = (event: Event) => event.stopPropagation();
+        wrap.addEventListener("pointerdown", stop);
+        wrap.addEventListener("touchstart", stop, { passive: true });
+        wrap.addEventListener("dblclick", stop);
+        wrap.addEventListener("click", (event) => {
+          event.stopPropagation();
+          p.onSelectRoad?.(road);
+        });
+
+        const jm = new maplibregl.Marker({ element: wrap, anchor: "bottom" })
+          .setLngLat([mid[0], mid[1]])
+          .addTo(this.map);
+        this.incidentNodes.push(jm);
+      }
+    }
+
     if (p.layers.trafficIncidents) {
       const typeLabel = {
         closure: "Closure", construction: "Roadwork", restriction: "Disruption",
@@ -322,10 +405,14 @@ export class GeospatialMarkerController {
         if (inc.status === "resolved" || inc.validUntil && Date.parse(inc.validUntil) <= Date.now()) continue;
         const el = document.createElement("button");
         el.type = "button";
-        el.className = "gv-focus relative flex min-h-8 items-center justify-center rounded-full border border-rose-300/50 bg-[#101826] px-2.5 text-[10px] font-semibold text-rose-200 shadow-md transition hover:bg-rose-950";
+        el.className = "gv-focus relative flex min-h-8 items-center justify-center rounded-full border border-rose-300/65 bg-[#101826]/95 px-2.5 text-[10px] font-semibold text-rose-200 shadow-md transition hover:bg-rose-950";
         el.title = `${inc.title} · ${inc.roadName}`;
         el.setAttribute("aria-label", `${inc.isSimulated ? "Simulated " : ""}${typeLabel[inc.type]}: ${inc.title}`);
         el.textContent = `${inc.isSimulated ? "SIM · " : ""}${typeLabel[inc.type]}`;
+        const stop = (event: Event) => event.stopPropagation();
+        el.addEventListener("pointerdown", stop);
+        el.addEventListener("touchstart", stop, { passive: true });
+        el.addEventListener("dblclick", stop);
         el.addEventListener("click", (event) => {
           event.stopPropagation();
           p.onSelectIncident?.(inc);

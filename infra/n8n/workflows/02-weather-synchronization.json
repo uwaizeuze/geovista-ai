@@ -1,0 +1,80 @@
+{
+  "name": "GeoVista AI — Automatic Weather Synchronization",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "minutes", "minutesInterval": 30 }] }
+      },
+      "id": "weather-cron",
+      "name": "Every 30 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/intelligence/city?city=srinagar&refresh=true",
+        "options": { "timeout": 12000 }
+      },
+      "id": "weather-fetch",
+      "name": "Sync Live City Weather API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst weather = data.weather || {};\nconst alerts = Array.isArray(weather.alerts) ? weather.alerts : [];\nconst needsReasoning = alerts.length > 0 || (weather.current && weather.current.temperatureC <= 0);\nreturn [{ json: { city: 'srinagar', freshness: weather.freshness || 'unknown', tempC: weather.current?.temperatureC, alertsCount: alerts.length, needsReasoning } }];"
+      },
+      "id": "weather-eval",
+      "name": "Check Weather Hazard Delta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.needsReasoning }}", "value2": true }]
+        }
+      },
+      "id": "weather-if-alert",
+      "name": "If Severe Weather Reasoning Needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/automation/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ goal: 'Summarize freezing or weather alert conditions and travel impact in Srinagar', citySlug: 'srinagar', requireApproval: false }) }}",
+        "options": { "timeout": 18000 }
+      },
+      "id": "weather-reason",
+      "name": "Invoke Gemini Advisory Synthesis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 220]
+    }
+  ],
+  "connections": {
+    "Every 30 Minutes": { "main": [[{ "node": "Sync Live City Weather API", "type": "main", "index": 0 }]] },
+    "Sync Live City Weather API": { "main": [[{ "node": "Check Weather Hazard Delta", "type": "main", "index": 0 }]] },
+    "Check Weather Hazard Delta": { "main": [[{ "node": "If Severe Weather Reasoning Needed", "type": "main", "index": 0 }]] },
+    "If Severe Weather Reasoning Needed": { "main": [[{ "node": "Invoke Gemini Advisory Synthesis", "type": "main", "index": 0 }], []] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "weather"]
+}

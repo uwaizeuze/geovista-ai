@@ -1,0 +1,18 @@
+# GeoVista AI — Permanent Free Hugging Face Spaces (Docker CPU Basic, No Credit Card)
+# Note: Free HF Spaces sleep after 48h inactivity and use ephemeral local storage unless
+# connected to an external PostgreSQL DB (e.g. Neon) via DB_TYPE=postgresdb.
+
+FROM n8nio/n8n:3.5.2
+
+ENV N8N_PORT=7860 \
+    N8N_PROTOCOL=https \
+    N8N_PROXY_HOPS=1 \
+    N8N_RUNNERS_ENABLED=true \
+    N8N_DIAGNOSTICS_ENABLED=false \
+    N8N_PERSONALIZATION_ENABLED=false \
+    TZ=Asia/Kolkata \
+    GENERIC_TIMEZONE=Asia/Kolkata \
+    EXECUTIONS_DATA_PRUNE=true \
+    EXECUTIONS_DATA_MAX_AGE=168
+
+EXPOSE 7860

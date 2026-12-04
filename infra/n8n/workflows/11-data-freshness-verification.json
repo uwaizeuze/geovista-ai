@@ -1,0 +1,44 @@
+{
+  "name": "GeoVista AI — Data Freshness Verification",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "days", "daysInterval": 1 }] } },
+      "id": "fresh-cron",
+      "name": "Daily Freshness Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://geovista-ai.vercel.app/api/intelligence/city?city=srinagar",
+        "options": { "timeout": 12000 }
+      },
+      "id": "fresh-city",
+      "name": "Inspect City Telemetry Freshness",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst weatherFresh = data.weather?.freshness || 'unavailable';\nconst trafficFresh = data.traffic?.freshness || 'unavailable';\nreturn [{ json: { checkedAt: new Date().toISOString(), weatherFresh, trafficFresh, stale: weatherFresh === 'unavailable' } }];"
+      },
+      "id": "fresh-eval",
+      "name": "Validate Freshness Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    }
+  ],
+  "connections": {
+    "Daily Freshness Check": { "main": [[{ "node": "Inspect City Telemetry Freshness", "type": "main", "index": 0 }]] },
+    "Inspect City Telemetry Freshness": { "main": [[{ "node": "Validate Freshness Status", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "freshness"]
+}

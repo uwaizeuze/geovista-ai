@@ -22,11 +22,12 @@ export function ensureTrafficAndRouteLayers(map: maplibregl.Map): void {
         id: "geovista-tomtom-tiles-layer",
         type: "raster",
         source: "geovista-tomtom-flow-tiles",
-        maxzoom: 12,
+        minzoom: 9,
+        maxzoom: 19,
         layout: { visibility: "none" },
         paint: {
-          "raster-opacity": 0.72,
-          "raster-saturation": 0.15,
+          "raster-opacity": 0.68,
+          "raster-saturation": 0.25,
           "raster-fade-duration": 150,
         },
       });
@@ -42,15 +43,29 @@ export function ensureTrafficAndRouteLayers(map: maplibregl.Map): void {
       data: { type: "FeatureCollection", features: [] },
     });
 
+    // Dedicated Bridge Highlight Layer underneath traffic speeds so bridge jams still read red/amber
+    map.addLayer({
+      id: "geovista-bridges-highlight",
+      type: "line",
+      source: "geovista-traffic",
+      filter: ["==", ["get", "roadClass"], "bridge"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#0EA5E9",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 11, 5.5, 16, 11],
+        "line-opacity": 0.42,
+      },
+    });
+
     map.addLayer({
       id: "geovista-traffic-casing",
       type: "line",
       source: "geovista-traffic",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#080C14",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2.2, 16, 6.6],
-        "line-opacity": 0.48,
+        "line-color": "#050912",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3.2, 16, 9],
+        "line-opacity": 0.62,
       },
     });
 
@@ -64,8 +79,35 @@ export function ensureTrafficAndRouteLayers(map: maplibregl.Map): void {
       paint: {
         "line-color": "#64748b",
         "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4.2],
-        "line-opacity": 0.45,
+        "line-opacity": 0.48,
         "line-dasharray": [2.2, 1.6],
+      },
+    });
+
+    // High-contrast outer glow beneath congested / jammed / closed segments
+    map.addLayer({
+      id: "geovista-traffic-jam-halo",
+      type: "line",
+      source: "geovista-traffic",
+      filter: ["in", ["get", "trafficLevel"], ["literal", ["congested", "severe", "very_slow", "closed"]]],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": [
+          "match",
+          ["get", "trafficLevel"],
+          "congested",
+          "#F97316",
+          "severe",
+          "#EF4444",
+          "very_slow",
+          "#DC2626",
+          "closed",
+          "#BE123C",
+          "#EF4444",
+        ],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 10.5, 16, 22],
+        "line-blur": 4,
+        "line-opacity": 0.72,
       },
     });
 
@@ -81,25 +123,56 @@ export function ensureTrafficAndRouteLayers(map: maplibregl.Map): void {
           "match",
           ["get", "trafficLevel"],
           "smooth",
-          "#34D399",
+          "#22C55E",
           "moderate",
-          "#FBBF24",
+          "#EAB308",
           "congested",
-          "#F59E0B",
+          "#F97316",
           "severe",
           "#EF4444",
           "very_slow",
-          "#B91C1C",
+          "#DC2626",
           "closed",
-          "#991B1B",
+          "#BE123C",
           "#64748b",
         ],
         "line-width": [
           "interpolate", ["linear"], ["zoom"],
-          10, ["match", ["get", "roadClass"], "highway", 2.8, "arterial", 2.3, 1.6],
-          16, ["match", ["get", "roadClass"], "highway", 5.8, "arterial", 4.7, 3.4],
+          10, [
+            "match",
+            ["get", "trafficLevel"],
+            ["very_slow", "severe", "closed"],
+            5.5,
+            "congested",
+            4.8,
+            ["match", ["get", "roadClass"], "highway", 3.2, "arterial", 2.7, 2.0],
+          ],
+          16, [
+            "match",
+            ["get", "trafficLevel"],
+            ["very_slow", "severe", "closed"],
+            10.5,
+            "congested",
+            9.0,
+            ["match", ["get", "roadClass"], "highway", 6.0, "arterial", 5.0, 3.8],
+          ],
         ],
-        "line-opacity": 0.82,
+        "line-opacity": 0.96,
+      },
+    });
+
+    // High-visibility warning stripe directly on jammed & closed roads
+    map.addLayer({
+      id: "geovista-traffic-closed-dash",
+      type: "line",
+      source: "geovista-traffic",
+      filter: ["in", ["get", "trafficLevel"], ["literal", ["congested", "severe", "very_slow", "closed"]]],
+      layout: { "line-cap": "butt", "line-join": "round" },
+      paint: {
+        "line-color": "#FFF1F2",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.6, 16, 3.2],
+        "line-dasharray": [1.8, 2.0],
+        "line-opacity": 0.9,
       },
     });
 
@@ -107,21 +180,7 @@ export function ensureTrafficAndRouteLayers(map: maplibregl.Map): void {
       id: "geovista-road-hit-area",
       type: "line",
       source: "geovista-traffic",
-      paint: { "line-opacity": 0, "line-width": 14 },
-    });
-
-    // Dedicated Bridge Highlight Layer (Jhelum crossings)
-    map.addLayer({
-      id: "geovista-bridges-highlight",
-      type: "line",
-      source: "geovista-traffic",
-      filter: ["==", ["get", "roadClass"], "bridge"],
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: {
-        "line-color": "#22D3EE",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 11, 3.5, 16, 8],
-        "line-opacity": 0.72,
-      },
+      paint: { "line-opacity": 0, "line-width": 16 },
     });
   }
 
@@ -177,17 +236,23 @@ export function syncTrafficOverlayData(
     coverageStatus: TrafficIntelligenceBundle["coverageStatus"];
     trafficProvider?: string;
     layers: LayerToggles;
+    jamOnly?: boolean;
   }
 ): void {
-  const { corridors, coverageStatus, trafficProvider, layers } = params;
+  const { corridors, coverageStatus, trafficProvider, layers, jamOnly = false } = params;
   const src = map.getSource("geovista-traffic") as maplibregl.GeoJSONSource | undefined;
   if (!src) return;
 
   const hasFlowData = coverageStatus !== "unavailable" || layers.simulationMode;
+  const visibleCorridors = corridors.filter((road) => {
+    if (road.coordinates.length < 2) return false;
+    if (!jamOnly) return true;
+    return ["moderate", "congested", "severe", "very_slow", "closed"].includes(road.trafficLevel);
+  });
 
   src.setData({
     type: "FeatureCollection",
-    features: corridors.filter((road) => road.coordinates.length >= 2).map((c) => ({
+    features: visibleCorridors.map((c) => ({
       type: "Feature",
       geometry: {
         type: "LineString",
@@ -209,19 +274,24 @@ export function syncTrafficOverlayData(
   };
 
   const hasLiveTomTom = trafficProvider?.startsWith("TomTom") && (coverageStatus === "live" || coverageStatus === "partial");
-  const showLiveTiles = layers.traffic && !layers.simulationMode && hasLiveTomTom;
+  const showLiveTiles = layers.traffic && !layers.simulationMode && hasLiveTomTom && !jamOnly;
 
   setVis("geovista-tomtom-tiles-layer", Boolean(showLiveTiles));
   setVis("geovista-road-hit-area", layers.roads);
   if (map.getLayer("geovista-traffic-line")) {
-    map.setPaintProperty("geovista-traffic-line", "line-opacity", showLiveTiles
-      ? ["step", ["zoom"], 0, 12, 0.82]
-      : 0.82);
+    map.setPaintProperty(
+      "geovista-traffic-line",
+      "line-opacity",
+      showLiveTiles ? ["step", ["zoom"], 0.65, 12, 0.92] : 0.92
+    );
   }
+  const showTrafficLines = layers.roads && layers.traffic && hasFlowData;
   setVis("geovista-traffic-casing", layers.roads);
-  setVis("geovista-roads-neutral", layers.roads);
-  setVis("geovista-traffic-line", layers.roads && layers.traffic && hasFlowData);
-  setVis("geovista-bridges-highlight", layers.bridges);
+  setVis("geovista-roads-neutral", layers.roads && !jamOnly);
+  setVis("geovista-traffic-jam-halo", showTrafficLines);
+  setVis("geovista-traffic-line", showTrafficLines);
+  setVis("geovista-traffic-closed-dash", showTrafficLines);
+  setVis("geovista-bridges-highlight", layers.bridges && !jamOnly);
 }
 
 export function syncActiveRouteData(
@@ -248,6 +318,18 @@ export function bindTrafficRoadSelection(map: maplibregl.Map, onSelect: (roadId:
     const [road] = map.queryRenderedFeatures(event.point, { layers: ["geovista-road-hit-area"] });
     if (typeof road?.properties.id === "string") onSelect(road.properties.id);
   }
+  function onEnter() {
+    map.getCanvas().style.cursor = "pointer";
+  }
+  function onLeave() {
+    map.getCanvas().style.cursor = "";
+  }
   map.on("click", selectRoad);
-  return () => { map.off("click", selectRoad); };
+  map.on("mouseenter", "geovista-road-hit-area", onEnter);
+  map.on("mouseleave", "geovista-road-hit-area", onLeave);
+  return () => {
+    map.off("click", selectRoad);
+    map.off("mouseenter", "geovista-road-hit-area", onEnter);
+    map.off("mouseleave", "geovista-road-hit-area", onLeave);
+  };
 }

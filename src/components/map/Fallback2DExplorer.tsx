@@ -31,12 +31,12 @@ interface Props {
 }
 
 const TRAFFIC_COLORS: Record<string, string> = {
-  smooth: "#10b981",
-  moderate: "#f59e0b",
-  congested: "#f59e0b",
+  smooth: "#22c55e",
+  moderate: "#facc15",
+  congested: "#fb923c",
   severe: "#ef4444",
-  very_slow: "#b91c1c",
-  closed: "#991b1b",
+  very_slow: "#ff1e56",
+  closed: "#f43f5e",
   unknown: "#64748b",
 };
 

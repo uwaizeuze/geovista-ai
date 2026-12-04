@@ -1,0 +1,46 @@
+{
+  "name": "GeoVista AI — Application Health Monitoring",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 15 }] } },
+      "id": "health-cron",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/health",
+        "options": { "timeout": 8000 }
+      },
+      "id": "health-http",
+      "name": "Probe /api/health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst healthy = res.status === 'ok' && !res.error;\nreturn [{ json: { healthy, status: res.status || 'unreachable', error: res.error || null, checkedAt: new Date().toISOString() } }];"
+      },
+      "id": "health-eval",
+      "name": "Evaluate Health Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": { "main": [[{ "node": "Probe /api/health", "type": "main", "index": 0 }]] },
+    "Probe /api/health": { "main": [[{ "node": "Evaluate Health Status", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "monitoring"]
+}

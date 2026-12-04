@@ -492,6 +492,10 @@ export function GeoVistaAssistant({
           exit={{ opacity: 0, y: reducedMotion ? 0 : 12 }}
           transition={{ duration: reducedMotion ? 0 : 0.2 }}
           aria-label="GeoVista Copilot"
+          onPointerDown={(event) => event.stopPropagation()}
+          onTouchStart={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => { if (event.key === "Escape") handleClose(); }}
           className={cn(
             "gv-glass-dense pointer-events-auto fixed z-40 flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/12",

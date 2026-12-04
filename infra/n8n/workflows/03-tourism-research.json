@@ -1,0 +1,44 @@
+{
+  "name": "GeoVista AI — Tourism Research",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] } },
+      "id": "tourism-cron",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/geo/nearby?lat=34.0937&lng=74.8480&radiusKm=4&category=tourism",
+        "options": { "timeout": 12000 }
+      },
+      "id": "tourism-fetch",
+      "name": "Fetch Grounded Tourism POIs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst places = Array.isArray(res.places) ? res.places : [];\nreturn [{ json: { count: places.length, topNames: places.slice(0, 5).map(p => p.name), fetchedAt: new Date().toISOString() } }];"
+      },
+      "id": "tourism-normalize",
+      "name": "Summarize Tourism Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": { "main": [[{ "node": "Fetch Grounded Tourism POIs", "type": "main", "index": 0 }]] },
+    "Fetch Grounded Tourism POIs": { "main": [[{ "node": "Summarize Tourism Snapshot", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "tourism"]
+}

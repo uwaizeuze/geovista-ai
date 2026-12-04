@@ -1,5 +1,6 @@
 import { cacheManager } from "@/lib/cache/cache-manager";
 import { getServerEnv } from "@/lib/config/env";
+import { canUsePaidProvider } from "@/lib/ai/zero-cost";
 import { contactsFor } from "@/lib/emergency";
 import { fetchSrinagarNicHelplines } from "@/lib/providers/emergency-live";
 import { classifyFacilitySubcategory } from "@/lib/safety/classification";
@@ -471,11 +472,11 @@ async function computeFacilityEnrichment(params: {
     }
   }
 
-  // 4. Google Places API (New) when configured
+  // 4. Google Places API (New) when configured and permitted (blocked in FREE_ONLY_MODE=true)
   let googleWebsite: string | null = null;
   let googleAddress: string | null = null;
   let googleHours: string | null = null;
-  if (getServerEnv().googleMapsApiKey) {
+  if (getServerEnv().googleMapsApiKey && canUsePaidProvider("google-places").allowed) {
     providersChecked.push("Google Places API (New)");
     try {
       const place = await searchGooglePlace({

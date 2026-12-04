@@ -3,10 +3,11 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import {
-  Ambulance, ArrowUpRight, Crosshair, HeartPulse, MapPin, Navigation, Phone, Shield, Siren, X,
+  Ambulance, ArrowUpRight, Crosshair, HeartPulse, MapPin, Navigation, PawPrint, Phone, Shield, Siren, X,
 } from "lucide-react";
 import { PanelGrip } from "@/components/ui/PanelGrip";
 import { DataFreshness } from "@/components/ui/DataFreshness";
+import { AnimalRescuePanel } from "@/components/safety/AnimalRescuePanel";
 import type { PreviewPin } from "@/components/map/MiniMap";
 import { contactsFor, countries, situations } from "@/lib/emergency";
 import type { LiveEmergencyContactsResult } from "@/lib/providers/emergency-live";
@@ -49,6 +50,8 @@ const facilityCategories = [
   { value: "services", label: "Fuel and cash", icon: Navigation },
   { value: "hotels", label: "Accommodation", icon: MapPin },
   { value: "transit", label: "Public transport", icon: MapPin },
+  { value: "veterinary", label: "Veterinary clinics", icon: PawPrint },
+  { value: "animal_rescue", label: "Animal rescue", icon: PawPrint },
 ] satisfies { value: NearbyCategory; label: string; icon: typeof MapPin }[];
 
 const control = "gv-focus inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300/15 px-3 text-xs font-semibold text-slate-100 hover:bg-white/10 disabled:opacity-50";
@@ -145,6 +148,9 @@ export function EmergencyPanel({
   const [liveContactsLookup, setLiveContactsLookup] = useState<{ key: string; result: LiveEmergencyContactsResult | null } | null>(null);
   const [enrichmentLookup, setEnrichmentLookup] = useState<{ key: string; result: FacilityEnrichmentResult | null; loading: boolean; error?: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
+  const [sosTab, setSosTab] = useState<"human" | "animal">(() =>
+    /\b(animal|vet|veterinary|wildlife|stray|bird|paw)\b/i.test(query) ? "animal" : "human"
+  );
   const [country, setCountry] = useState("");
   const [situation, setSituation] = useState<string>(() =>
     situations.find((option) => query.toLowerCase().includes(option.toLowerCase())) ?? "");
@@ -507,6 +513,13 @@ export function EmergencyPanel({
     <dialog
       ref={nativeDialog}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onTouchStart={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.target === nativeDialog.current) onClose();
+      }}
       aria-labelledby="sos-title"
       aria-describedby="sos-purpose"
       className="gv-scroll fixed inset-x-0 bottom-0 top-auto m-0 max-h-[89dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-slate-300/20 bg-[#101826] p-0 text-slate-100 shadow-2xl backdrop:bg-[#080D16]/55 sm:inset-auto sm:bottom-14 sm:right-5 sm:max-w-[31rem] sm:rounded-2xl"
@@ -519,7 +532,45 @@ export function EmergencyPanel({
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </header>
+      <div className="grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#0B1220] px-3.5 py-2">
+        <button
+          type="button"
+          onClick={() => setSosTab("human")}
+          aria-pressed={sosTab === "human"}
+          className={cn(
+            "gv-focus inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition",
+            sosTab === "human"
+              ? "border-rose-400/50 bg-rose-500/20 text-rose-100"
+              : "border-white/10 bg-[#162131] text-slate-300 hover:text-white"
+          )}
+        >
+          <Siren className="h-3.5 w-3.5" aria-hidden="true" /> Emergency SOS
+        </button>
+        <button
+          type="button"
+          onClick={() => setSosTab("animal")}
+          aria-pressed={sosTab === "animal"}
+          className={cn(
+            "gv-focus inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition",
+            sosTab === "animal"
+              ? "border-amber-400/55 bg-amber-500/20 text-amber-100"
+              : "border-white/10 bg-[#162131] text-slate-300 hover:text-white"
+          )}
+        >
+          <PawPrint className="h-3.5 w-3.5" aria-hidden="true" /> Animal Rescue
+        </button>
+      </div>
       <div className="space-y-4 px-3.5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {sosTab === "animal" ? (
+          <AnimalRescuePanel
+            lat={lat}
+            lng={lng}
+            citySlug={area?.city?.toLowerCase() || areaName.toLowerCase() || "srinagar"}
+            locationLabel={area?.displayName ?? point.name}
+            offline={offline}
+          />
+        ) : (
+          <>
         <section aria-label="Emergency contacts" className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p id="sos-purpose" className="text-xs text-slate-300">For immediate danger, call the emergency service for your country.</p>
@@ -707,7 +758,7 @@ export function EmergencyPanel({
                     <p className="mt-0.5 text-xs text-slate-300">Hours · {enriched?.openingHours ?? facility.tags.opening_hours}</p>
                   )}
                   {enriched?.website && (
-                    <a href={enriched.website} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-cyan-300 underline underline-offset-2 hover:text-cyan-200">
+                    <a href={enriched.website} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="mt-1 inline-flex items-center gap-1 text-xs text-cyan-300 underline underline-offset-2 hover:text-cyan-200">
                       Official website <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                     </a>
                   )}
@@ -745,7 +796,7 @@ export function EmergencyPanel({
                             <p className="text-[10px] text-slate-400">
                               Source: {contact.sourceProvider}
                               {contact.sourceUrl && (
-                                <> · <a href={contact.sourceUrl} target="_blank" rel="noreferrer" className="underline hover:text-slate-200">View source</a></>
+                                <> · <a href={contact.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="underline hover:text-slate-200">View source</a></>
                               )}
                               {" · "}Checked {new Date(contact.retrievedAt).toLocaleTimeString()}
                             </p>
@@ -791,7 +842,7 @@ export function EmergencyPanel({
                 <div className="rounded-lg bg-[#080D16]/60 p-2 text-xs text-slate-300">
                   <p className="mb-1">
                     Confirm this facility number before dialling. Source: {phoneSource ?? "public directory"}.{" "}
-                    {phoneSourceUrl && <a href={phoneSourceUrl} target="_blank" rel="noreferrer" className="underline hover:text-white">Verify source</a>}
+                    {phoneSourceUrl && <a href={phoneSourceUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="underline hover:text-white">Verify source</a>}
                   </p>
                   <a href={`tel:${call.slice("facility:".length)}`} className={control}>Open dialler for {call.slice("facility:".length)}</a>
                 </div>
@@ -843,6 +894,8 @@ export function EmergencyPanel({
           </div>
         </details>
         <time className="sr-only" dateTime={openNow.toISOString()}>Contacts checked for the current date</time>
+          </>
+        )}
       </div>
     </dialog>
   );

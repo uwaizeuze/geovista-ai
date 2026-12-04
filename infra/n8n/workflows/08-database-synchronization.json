@@ -1,0 +1,46 @@
+{
+  "name": "GeoVista AI — Database & Geo Synchronization",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] } },
+      "id": "db-cron",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/geo/hierarchy",
+        "options": { "timeout": 12000 }
+      },
+      "id": "db-hierarchy",
+      "name": "Warm Hierarchy & DB Spatial Cache",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/health",
+        "options": { "timeout": 10000 }
+      },
+      "id": "db-health",
+      "name": "Confirm API Readiness",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": { "main": [[{ "node": "Warm Hierarchy & DB Spatial Cache", "type": "main", "index": 0 }]] },
+    "Warm Hierarchy & DB Spatial Cache": { "main": [[{ "node": "Confirm API Readiness", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "database"]
+}

@@ -84,6 +84,27 @@
     },
     {
       "country": "IN",
+      "scope": "India",
+      "name": "National disaster management helpline",
+      "number": "1070",
+      "source": "https://ndma.gov.in/"
+    },
+    {
+      "country": "IN",
+      "scope": "India",
+      "name": "Mobile veterinary & animal husbandry helpline",
+      "number": "1962",
+      "source": "https://dahd.gov.in/"
+    },
+    {
+      "country": "IN",
+      "scope": "India",
+      "name": "National ambulance helpline",
+      "number": "108",
+      "source": "https://www.nhm.gov.in/"
+    },
+    {
+      "country": "IN",
       "scope": "Srinagar",
       "name": "Police",
       "number": "100",

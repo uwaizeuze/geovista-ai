@@ -1,0 +1,75 @@
+{
+  "name": "GeoVista AI — Emergency Information Verification",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] } },
+      "id": "sos-cron",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/safety/contacts?city=srinagar&lat=34.0837&lng=74.7973",
+        "options": { "timeout": 15000 }
+      },
+      "id": "sos-fetch",
+      "name": "Query Official SOS & Hospital Directory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst facilities = Array.isArray(res.facilities) ? res.facilities : [];\nconst withPhone = facilities.filter(f => Boolean(f.phoneNumber || f.primaryPhone)).length;\nreturn [{ json: { total: facilities.length, withPhone, needsVerification: withPhone < 2 } }];"
+      },
+      "id": "sos-check",
+      "name": "Audit Phone Coverage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "conditions": { "boolean": [{ "value1": "={{ $json.needsVerification }}", "value2": true }] }
+      },
+      "id": "sos-if-low",
+      "name": "If Phone Coverage Drops",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/automation/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ goal: 'Verify official emergency helplines and nearest hospital phone numbers in Srinagar', citySlug: 'srinagar', requireApproval: true }) }}",
+        "options": { "timeout": 18000 }
+      },
+      "id": "sos-escalate",
+      "name": "Request Admin Approval Verification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 220]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": { "main": [[{ "node": "Query Official SOS & Hospital Directory", "type": "main", "index": 0 }]] },
+    "Query Official SOS & Hospital Directory": { "main": [[{ "node": "Audit Phone Coverage", "type": "main", "index": 0 }]] },
+    "Audit Phone Coverage": { "main": [[{ "node": "If Phone Coverage Drops", "type": "main", "index": 0 }]] },
+    "If Phone Coverage Drops": { "main": [[{ "node": "Request Admin Approval Verification", "type": "main", "index": 0 }], []] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "safety"]
+}

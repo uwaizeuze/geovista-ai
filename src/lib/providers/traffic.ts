@@ -357,13 +357,14 @@ function buildSimulatedTraffic(
   const simulatedCorridors: RoadCorridorFeature[] = corridors.map((c, index) => {
     const freeFlow = c.freeFlowSpeedKmh ?? 40;
     const presets: Array<{ ratio: number; level: TrafficLevel; delay: number }> = [
-      { ratio: 0.85, level: "smooth", delay: 1 },
-      { ratio: 0.36, level: "congested", delay: 11 },
+      { ratio: 0.86, level: "smooth", delay: 0 },
+      { ratio: 0.21, level: "severe", delay: 14 },
       { ratio: 0.88, level: "smooth", delay: 0 },
+      { ratio: 0.36, level: "congested", delay: 9 },
       { ratio: 0.62, level: "moderate", delay: 5 },
-      { ratio: 0.82, level: "smooth", delay: 2 },
-      { ratio: 0.52, level: "moderate", delay: 4 },
-      { ratio: 0.32, level: "congested", delay: 9 },
+      { ratio: 0.11, level: "very_slow", delay: 21 },
+      { ratio: 0.32, level: "congested", delay: 10 },
+      { ratio: 0.82, level: "smooth", delay: 1 },
     ];
     const preset = presets[index % presets.length];
     return {

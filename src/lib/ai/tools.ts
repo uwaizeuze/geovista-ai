@@ -1,6 +1,18 @@
 import { contactsFor } from "@/lib/emergency";
 import { procureLiveEmergencyContacts } from "@/lib/providers/emergency-live";
 import { enrichFacilityContacts, searchOSMContactTags } from "@/lib/providers/emergency-enrichment";
+import {
+  discoverAccommodations,
+  discoverActivitiesAndTransport,
+  discoverIconicPlaces,
+  discoverRestaurants,
+  generateTravelItinerary,
+  prepareHotelBookingSummary,
+} from "@/lib/travel/discovery";
+import {
+  discoverAnimalRescueServices,
+  triageAnimalRescueIncident,
+} from "@/lib/safety/animal-rescue";
 import { z } from "zod";
 import { getDb } from "@/lib/db/database";
 import { pgFindNearbyDestinations } from "@/lib/db/postgres";
@@ -156,7 +168,8 @@ export const AI_TOOLS: Record<string, ToolDefinition> = {
     inputSchema:z.object({}).strict(),
     execute:async(raw,ctx)=>{
       AI_TOOLS.getVerifiedEmergencyContacts.inputSchema.parse(raw);
-      const point=ctx.resolvedPlaceHint ?? ctx.viewportCoords;
+      const cityCenter = getDb().getHierarchyNodeBySlug(ctx.citySlug)?.center;
+      const point = ctx.resolvedPlaceHint ?? ctx.viewportCoords ?? (cityCenter ? { lat: cityCenter[1], lng: cityCenter[0] } : null);
       const area=point ? await reverseGeocodeArea(point.lat,point.lng) : null;
       const live=area ? await procureLiveEmergencyContacts(area) : null;
       const contacts=live?.contacts.length ? live.contacts : area ? contactsFor(area) : [];
@@ -1248,6 +1261,308 @@ export const AI_TOOLS: Record<string, ToolDefinition> = {
         },
         summary: `Built a ${args.days}-day geospatial itinerary across ${resolvedStops.length} verified stops in ${slug}.`,
         source: "GeoVista Autonomous Itinerary Planner",
+        freshness: "live",
+      };
+    },
+  },
+
+  discover_iconic_places: {
+    name: "discover_iconic_places",
+    description:
+      "Discover iconic landmarks, gardens, museums, viewpoints, religious sites, hidden gems, and seasonal attractions with verified metadata.",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        destination: { type: "string", description: "Place or city name (e.g. Dal Lake, Srinagar)" },
+        theme: { type: "string", description: "Optional filter (garden, heritage, mountain, lake, family, adventure, museum)" },
+        radiusKm: { type: "number", description: "Search radius in km (default 8)" },
+      },
+      required: [],
+    },
+    inputSchema: z.object({
+      destination: z.string().max(120).optional(),
+      theme: z.string().max(80).optional(),
+      radiusKm: z.number().min(1).max(25).optional(),
+    }),
+    execute: async (raw, ctx) => {
+      const args = AI_TOOLS.discover_iconic_places.inputSchema.parse(raw) as {
+        destination?: string;
+        theme?: string;
+        radiusKm?: number;
+      };
+      const res = await discoverIconicPlaces({
+        destination: args.destination,
+        citySlug: ctx.citySlug,
+        theme: args.theme,
+        radiusKm: args.radiusKm,
+      });
+      ctx.collectedActions.push({
+        type: "flyTo",
+        payload: { lng: res.anchor.lng, lat: res.anchor.lat, zoom: 13.5, pitch: 58, name: res.anchor.name, syncIntelligence: false },
+      });
+      return {
+        data: res,
+        summary: `Discovered ${res.places.length} iconic places near ${res.anchor.name}.`,
+        source: "GeoVista Digital Twin + OpenStreetMap",
+        freshness: "live",
+      };
+    },
+  },
+
+  discover_accommodations: {
+    name: "discover_accommodations",
+    description:
+      "Search verified local hotels, houseboats, resorts, homestays, and guesthouses with transparent Mode B referral links and honest tariff disclaimers (never fabricates live pricing).",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        destination: { type: "string", description: "Area or landmark (e.g. Dal Lake)" },
+        category: { type: "string", description: "Stay category filter", enum: ["all", "hotel", "resort", "houseboat", "homestay", "guesthouse", "hostel"] },
+        maxBudgetInr: { type: "number", description: "Maximum nightly budget in INR" },
+        adults: { type: "number", description: "Number of adults" },
+        checkIn: { type: "string", description: "Check-in YYYY-MM-DD" },
+        checkOut: { type: "string", description: "Check-out YYYY-MM-DD" },
+        amenities: { type: "string", description: "Comma-separated preferred amenities (e.g. parking, heating, wifi)" },
+      },
+      required: [],
+    },
+    inputSchema: z.object({
+      destination: z.string().max(120).optional(),
+      category: z.enum(["all", "hotel", "resort", "houseboat", "homestay", "guesthouse", "hostel"]).optional(),
+      maxBudgetInr: z.number().min(300).max(200_000).optional(),
+      adults: z.number().int().min(1).max(12).optional(),
+      checkIn: z.string().max(32).optional(),
+      checkOut: z.string().max(32).optional(),
+      amenities: z.union([z.array(z.string().max(40)), z.string().max(200)]).optional(),
+    }),
+    execute: async (raw, ctx) => {
+      const args = AI_TOOLS.discover_accommodations.inputSchema.parse(raw) as {
+        destination?: string;
+        category?: "all" | "hotel" | "resort" | "houseboat" | "homestay" | "guesthouse" | "hostel";
+        maxBudgetInr?: number;
+        adults?: number;
+        checkIn?: string;
+        checkOut?: string;
+        amenities?: string[] | string;
+      };
+      const normalizedAmenities = Array.isArray(args.amenities)
+        ? args.amenities
+        : typeof args.amenities === "string"
+          ? args.amenities.split(",").map((s) => s.trim()).filter(Boolean)
+          : undefined;
+      const res = await discoverAccommodations({ ...args, amenities: normalizedAmenities, citySlug: ctx.citySlug });
+      ctx.collectedActions.push({ type: "toggleLayer", payload: { layer: "showHotels", value: true } });
+      return {
+        data: res,
+        summary: `Found ${res.hotels.length} accommodation listings near ${res.anchor.name} (Mode B official/partner referral fallback).`,
+        source: "OpenStreetMap + GeoVista Hospitality Index",
+        freshness: res.hotels.length > 0 ? "live" : "cached",
+      };
+    },
+  },
+
+  prepare_booking_summary: {
+    name: "prepare_booking_summary",
+    description:
+      "Prepare an explicit human-approval hotel/stay booking summary with idempotency protection. Never submits payment or fabricates booking confirmation codes.",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        propertyName: { type: "string", description: "Hotel or houseboat name" },
+        roomCategory: { type: "string", description: "Requested room category" },
+        checkIn: { type: "string", description: "Check-in date (YYYY-MM-DD)" },
+        checkOut: { type: "string", description: "Check-out date (YYYY-MM-DD)" },
+        adults: { type: "number", description: "Number of adults" },
+        rooms: { type: "number", description: "Number of rooms" },
+        estimatedNightlyInr: { type: "number", description: "Estimated nightly tariff in INR" },
+      },
+      required: ["propertyName"],
+    },
+    inputSchema: z.object({
+      propertyName: z.string().min(2).max(160),
+      roomCategory: z.string().max(120).optional(),
+      checkIn: z.string().max(32).optional(),
+      checkOut: z.string().max(32).optional(),
+      adults: z.number().int().min(1).max(12).optional(),
+      rooms: z.number().int().min(1).max(6).optional(),
+      estimatedNightlyInr: z.number().min(0).max(200_000).optional(),
+    }),
+    execute: async (raw, ctx) => {
+      const args = AI_TOOLS.prepare_booking_summary.inputSchema.parse(raw) as {
+        propertyName: string;
+        roomCategory?: string;
+        checkIn?: string;
+        checkOut?: string;
+        adults?: number;
+        rooms?: number;
+        estimatedNightlyInr?: number;
+      };
+      const today = new Date();
+      const tomorrow = new Date(today.getTime() + 86_400_000);
+      const twoDays = new Date(today.getTime() + 2 * 86_400_000);
+      const outcome = prepareHotelBookingSummary({
+        citySlug: ctx.citySlug,
+        propertyName: args.propertyName,
+        roomCategory: args.roomCategory,
+        checkIn: args.checkIn ?? tomorrow.toISOString().slice(0, 10),
+        checkOut: args.checkOut ?? twoDays.toISOString().slice(0, 10),
+        adults: args.adults ?? 2,
+        rooms: args.rooms ?? 1,
+        estimatedNightlyInr: args.estimatedNightlyInr ?? null,
+      });
+      return {
+        data: outcome,
+        summary: outcome.summaryText,
+        source: "GeoVista Booking Approval Ledger (Mode B Referral)",
+        freshness: "live",
+      };
+    },
+  },
+
+  discover_restaurants: {
+    name: "discover_restaurants",
+    description:
+      "Discover verified nearby restaurants, cafes, bakeries, street food, and regional Kashmiri culinary specialties (Wazwan, Kahwa, Noon Chai) without inventing table availability.",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        destination: { type: "string", description: "Area name or city" },
+        cuisineOrSpecialty: { type: "string", description: "Optional cuisine filter e.g. Wazwan, vegetarian, cafe" },
+      },
+      required: [],
+    },
+    inputSchema: z.object({
+      destination: z.string().max(120).optional(),
+      cuisineOrSpecialty: z.string().max(80).optional(),
+    }),
+    execute: async (raw, ctx) => {
+      const args = AI_TOOLS.discover_restaurants.inputSchema.parse(raw) as {
+        destination?: string;
+        cuisineOrSpecialty?: string;
+      };
+      const res = await discoverRestaurants({ ...args, citySlug: ctx.citySlug });
+      ctx.collectedActions.push({ type: "toggleLayer", payload: { layer: "showRestaurants", value: true } });
+      return {
+        data: res,
+        summary: `Discovered ${res.restaurants.length} food & dining venues near ${res.anchor.name}.`,
+        source: "OpenStreetMap + Regional Culinary Registry",
+        freshness: res.restaurants.length > 0 ? "live" : "cached",
+      };
+    },
+  },
+
+  discover_activities_transport: {
+    name: "discover_activities_transport",
+    description:
+      "Discover local tours, Shikara ghats, Gulmarg Gondola, Mughal garden circuits, and public transport stands with weather suitability & safety advisories.",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        destination: { type: "string", description: "Area or city name for tours and transport" },
+      },
+      required: [],
+    },
+    inputSchema: z.object({ destination: z.string().max(120).optional() }),
+    execute: async (raw, ctx) => {
+      const args = AI_TOOLS.discover_activities_transport.inputSchema.parse(raw) as { destination?: string };
+      const res = await discoverActivitiesAndTransport({ ...args, citySlug: ctx.citySlug });
+      return {
+        data: res,
+        summary: `Retrieved ${res.options.length} activities & transit hubs for ${res.anchor.name}.`,
+        source: "GeoVista Activity Registry + Open-Meteo + OpenStreetMap",
+        freshness: "live",
+      };
+    },
+  },
+
+  plan_travel_itinerary: {
+    name: "plan_travel_itinerary",
+    description:
+      "Build a complete multi-day budget travel plan integrating weather, iconic stops, stays, dining, routes, estimated expenses (not guaranteed prices), and rain/budget backups.",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        destination: { type: "string", description: "Destination city or region name" },
+        days: { type: "number", description: "Number of itinerary days (1 to 7)" },
+        adults: { type: "number", description: "Number of adults" },
+        budgetInr: { type: "number", description: "Target total trip budget in INR" },
+        preferences: { type: "string", description: "Travel preferences (gardens, houseboats, family, winter)" },
+      },
+      required: [],
+    },
+    inputSchema: z.object({
+      destination: z.string().max(120).optional(),
+      days: z.number().int().min(1).max(7).optional(),
+      adults: z.number().int().min(1).max(12).optional(),
+      budgetInr: z.number().min(1500).max(500_000).optional(),
+      preferences: z.string().max(160).optional(),
+    }),
+    execute: async (raw, ctx) => {
+      const args = AI_TOOLS.plan_travel_itinerary.inputSchema.parse(raw) as {
+        destination?: string;
+        days?: number;
+        adults?: number;
+        budgetInr?: number;
+        preferences?: string;
+      };
+      const plan = await generateTravelItinerary({
+        ...args,
+        citySlug: ctx.citySlug,
+      });
+      return {
+        data: plan,
+        summary: `Planned ${plan.days}-day ${plan.destination} trip (~₹${plan.estimatedExpenseBreakdown.estimatedTotalInr.toLocaleString("en-IN")} estimated budget).`,
+        source: plan.sources.join(" + "),
+        freshness: "live",
+      };
+    },
+  },
+
+  discover_animal_rescue: {
+    name: "discover_animal_rescue",
+    description:
+      "Locate nearby veterinary hospitals/clinics, animal shelters, official veterinary helplines (1962), wildlife protection portals, and safety triage guidance without triggering automatic dispatch.",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string", description: "Animal incident category (injured_stray, road_accident, wildlife_rescue, bird_rescue, etc.)" },
+        animalType: { type: "string", description: "Animal type e.g. stray dog, horse, leopard, eagle" },
+        description: { type: "string", description: "Short incident description" },
+      },
+      required: [],
+    },
+    inputSchema: z.object({
+      category: z.string().max(60).optional(),
+      animalType: z.string().max(80).optional(),
+      description: z.string().max(400).optional(),
+    }),
+    execute: async (raw, ctx) => {
+      const args = AI_TOOLS.discover_animal_rescue.inputSchema.parse(raw) as {
+        category?: string;
+        animalType?: string;
+        description?: string;
+      };
+      const cityCenter = getDb().getHierarchyNodeBySlug(ctx.citySlug)?.center;
+      const point = ctx.resolvedPlaceHint ?? ctx.viewportCoords ?? (cityCenter ? { lat: cityCenter[1], lng: cityCenter[0] } : { lat: 34.0837, lng: 74.7973 });
+      const [services, triage] = await Promise.all([
+        discoverAnimalRescueServices({
+          lat: point.lat,
+          lng: point.lng,
+          citySlug: ctx.citySlug,
+          category: args.category,
+        }),
+        Promise.resolve(
+          triageAnimalRescueIncident({
+            category: args.category ?? "injured_stray",
+            animalType: args.animalType ?? "animal",
+            description: args.description ?? "Animal assistance inquiry",
+          })
+        ),
+      ]);
+      return {
+        data: { ...services, triage },
+        summary: `Identified ${services.organizations.length} veterinary/rescue resources (${triage.urgency} triage).`,
+        source: "OpenStreetMap + Official Government Veterinary & Wildlife Directories",
         freshness: "live",
       };
     },

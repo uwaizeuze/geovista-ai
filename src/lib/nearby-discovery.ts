@@ -1,6 +1,28 @@
 import type { DataFreshnessStatus, DestinationRecord, OsmPoiRecord } from "@/lib/types/geo";
 
-export const nearbyCategories = ["all", "tourism", "amenity", "hotels", "markets", "daily_essentials", "cultural", "parks", "health", "transit", "services", "safety", "hospital", "police", "ambulance", "fire_rescue", "roadside", "tourist_assistance"] as const;
+export const nearbyCategories = [
+  "all",
+  "tourism",
+  "amenity",
+  "hotels",
+  "markets",
+  "daily_essentials",
+  "cultural",
+  "parks",
+  "health",
+  "transit",
+  "services",
+  "safety",
+  "hospital",
+  "police",
+  "ambulance",
+  "fire_rescue",
+  "roadside",
+  "tourist_assistance",
+  "veterinary",
+  "animal_rescue",
+  "wildlife_rescue",
+] as const;
 
 export type NearbyCategory = typeof nearbyCategories[number];
 
@@ -27,7 +49,10 @@ export function matchesNearbyCategory(place: DestinationRecord, category: Nearby
     case "ambulance":
     case "fire_rescue":
     case "roadside":
-    case "tourist_assistance": return false;
+    case "tourist_assistance":
+    case "veterinary":
+    case "animal_rescue":
+    case "wildlife_rescue": return false;
     case "safety": return place.category === "emergency";
     case "all": return true;
     case "tourism": return ["landmark", "heritage", "shrine", "garden", "lake", "mountain", "viewpoint", "park"].includes(place.category);
@@ -52,6 +77,10 @@ export function matchesOsmCategory(place: OsmPoiRecord, category: NearbyCategory
     case "fire_rescue": return tags.amenity === "fire_station" || tags.emergency === "mountain_rescue";
     case "roadside": return tags.shop === "car_repair" || tags.emergency === "towing" || tags.shop === "towing";
     case "tourist_assistance": return tags.tourism === "information" && (!tags.information || tags.information === "office");
+    case "veterinary": return tags.amenity === "veterinary" || tags.healthcare === "veterinary";
+    case "animal_rescue":
+    case "wildlife_rescue":
+      return tags.amenity === "animal_shelter" || tags.amenity === "animal_boarding" || tags.amenity === "veterinary";
     case "safety": return /^(police|fire_station|shelter|ambulance_station|car_repair|towing|information)$/.test(tags.amenity || tags.emergency || tags.shop || tags.tourism || "");
     case "all": return true;
     case "tourism": return group === "attraction" || group === "cultural";

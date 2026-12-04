@@ -13,6 +13,8 @@ import {
   Mic,
   Layers,
   Activity,
+  Bot,
+  Siren,
 } from "lucide-react";
 import type {
   DataFreshnessStatus,
@@ -28,10 +30,15 @@ interface BottomMapControlsProps {
   cursorCoords: { lng: number; lat: number } | null;
   trafficStatus: TrafficIntelligenceBundle["coverageStatus"];
   trafficProvider: string;
+  jamCount?: number;
+  jamOnly?: boolean;
+  simulationMode?: boolean;
   dataFreshness: DataFreshnessStatus;
   dataTimestamp: string;
   activeLayersCount: number;
   aiOpen: boolean;
+  automationOpen?: boolean;
+  showInlineSos?: boolean;
   leftCollapsed: boolean;
   rightCollapsed: boolean;
   onZoomIn: () => void;
@@ -40,9 +47,13 @@ interface BottomMapControlsProps {
   onResetOverview: () => void;
   onCaptureScreenshot: () => void;
   onToggleAI: () => void;
+  onToggleAutomation?: () => void;
+  onOpenSOS?: () => void;
   onStartVoiceAI: () => void;
   onToggleLeftMobile: () => void;
   onToggleRightMobile: () => void;
+  onToggleJamOnly?: () => void;
+  onToggleSimulation?: () => void;
 }
 
 function computeMapScale(lat: number, zoom: number): { label: string; widthPx: number } {
@@ -69,10 +80,15 @@ export function BottomMapControls({
   cursorCoords,
   trafficStatus,
   trafficProvider,
+  jamCount = 0,
+  jamOnly = false,
+  simulationMode = false,
   dataFreshness,
   dataTimestamp,
   activeLayersCount,
   aiOpen,
+  automationOpen = false,
+  showInlineSos = false,
   leftCollapsed,
   rightCollapsed,
   onZoomIn,
@@ -81,9 +97,13 @@ export function BottomMapControls({
   onResetOverview,
   onCaptureScreenshot,
   onToggleAI,
+  onToggleAutomation,
+  onOpenSOS,
   onStartVoiceAI,
   onToggleLeftMobile,
   onToggleRightMobile,
+  onToggleJamOnly,
+  onToggleSimulation,
 }: BottomMapControlsProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showTrafficLegend, setShowTrafficLegend] = useState(false);
@@ -170,32 +190,41 @@ export function BottomMapControls({
           </div>
         </div>
 
-        {/* BOTTOM-CENTER: Traffic Legend, Layer Status, Freshness */}
+        {/* BOTTOM-CENTER: Traffic Legend, Jam Toggle, Layer Status, Freshness */}
         <div
           title={trafficProvider}
-          className="gv-glass pointer-events-auto hidden items-center gap-3 rounded-[11px] px-3 py-1.5 text-[10px] lg:flex"
+          className="gv-glass pointer-events-auto hidden items-center gap-2.5 rounded-[11px] px-3 py-1.5 text-[10px] md:flex"
         >
-          {trafficStatus === "unavailable" ? (
+          {trafficStatus === "unavailable" && !simulationMode ? (
             <div className="flex items-center gap-2 text-slate-400">
               <span className="font-mono text-[9px] uppercase tracking-wider text-slate-300">
                 TRAFFIC:
               </span>
               <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9px] text-slate-300">
-                UNAVAILABLE (NO LIVE PROBE)
+                UNAVAILABLE
               </span>
+              {onToggleSimulation && (
+                <button
+                  type="button"
+                  onClick={onToggleSimulation}
+                  className="gv-focus rounded border border-cyan-400/35 bg-cyan-400/12 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-cyan-200 hover:bg-cyan-400/20"
+                >
+                  PREVIEW DEMO JAMS
+                </button>
+              )}
             </div>
           ) : (
-            <div className="flex items-center gap-2.5 text-slate-300">
-              {trafficStatus === "simulated" && (
+            <div className="flex items-center gap-2 text-slate-300">
+              {(trafficStatus === "simulated" || simulationMode) && (
                 <span className="rounded border border-[#FBBF24]/45 bg-[#FBBF24]/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#FBBF24]">
-                  SIMULATED
+                  DEMO JAMS
                 </span>
               )}
-              <span className="flex items-center gap-1 font-mono text-[9px] tracking-wider">
-                <i className="h-2 w-2 rounded-full bg-[#34D399]" /> FREE FLOW
+              <span className="hidden items-center gap-1 font-mono text-[9px] tracking-wider xl:flex">
+                <i className="h-2 w-2 rounded-full bg-[#22C55E]" /> CLEAR
               </span>
-              <span className="flex items-center gap-1 font-mono text-[9px] tracking-wider">
-                <i className="h-2 w-2 rounded-full bg-[#FBBF24]" /> MODERATE
+              <span className="hidden items-center gap-1 font-mono text-[9px] tracking-wider xl:flex">
+                <i className="h-2 w-2 rounded-full bg-[#EAB308]" /> SLOW
               </span>
               <div className="relative">
                 <button
@@ -203,29 +232,68 @@ export function BottomMapControls({
                   aria-expanded={showTrafficLegend}
                   aria-controls="traffic-legend-help"
                   onClick={() => setShowTrafficLegend((shown) => !shown)}
-                  className="gv-focus flex items-center gap-2.5 rounded font-mono text-[9px] tracking-wider underline decoration-dotted underline-offset-2"
+                  className="gv-focus flex items-center gap-2 rounded font-mono text-[9px] tracking-wider underline decoration-dotted underline-offset-2"
                 >
-                  <span className="flex items-center gap-1">
-                    <i className="h-2 w-2 rounded-full bg-[#F87171]" /> HEAVY
+                  <span className="flex items-center gap-1 text-orange-300">
+                    <i className="h-2 w-2 rounded-full bg-[#F97316]" /> TRAFFIC JAM
                   </span>
-                  <span className="flex items-center gap-1">
-                    <i className="h-2 w-2 animate-pulse rounded-full bg-[#F87171]" /> INCIDENT
+                  <span className="flex items-center gap-1 text-rose-300">
+                    <i className="h-2 w-2 animate-pulse rounded-full bg-[#EF4444]" />
+                    BLOCKED{jamCount > 0 ? ` (${jamCount})` : ""}
                   </span>
                 </button>
                 {showTrafficLegend && (
-                  <dl id="traffic-legend-help" className="absolute bottom-full right-0 z-50 mb-3 w-60 space-y-2 rounded-lg border border-white/15 bg-slate-950 p-3 text-xs text-slate-100 shadow-lg">
+                  <dl id="traffic-legend-help" className="absolute bottom-full right-0 z-50 mb-3 w-64 space-y-2 rounded-lg border border-white/15 bg-slate-950 p-3 text-xs text-slate-100 shadow-lg">
                     <div>
-                      <dt className="font-semibold">Heavy traffic</dt>
-                      <dd className="text-slate-300">Vehicles are moving much slower than usual on this road.</dd>
+                      <dt className="font-semibold text-yellow-300">Slow / Busy (Yellow)</dt>
+                      <dd className="text-slate-300">Road has extra traffic, moving slower than normal.</dd>
                     </div>
                     <div>
-                      <dt className="font-semibold">Incident</dt>
-                      <dd className="text-slate-300">A specific event, such as a crash, roadwork, or a closure.</dd>
+                      <dt className="font-semibold text-orange-300">Traffic Jam (Orange Striped Road)</dt>
+                      <dd className="text-slate-300">Vehicles are bumper-to-bumper or crawling slowly (e.g. 9–15 km/h).</dd>
                     </div>
-                    {trafficStatus === "simulated" && <div><dt className="sr-only">Simulation</dt><dd className="text-amber-300">Sample conditions for demonstration.</dd></div>}
+                    <div>
+                      <dt className="font-semibold text-rose-300">Severe Jam / Blocked (Red Striped Road)</dt>
+                      <dd className="text-slate-300">Standstill traffic or closed road. Click any glowing road for exact speed &amp; delay.</dd>
+                    </div>
+                    {(trafficStatus === "simulated" || simulationMode) && (
+                      <div>
+                        <dt className="sr-only">Simulation</dt>
+                        <dd className="text-amber-300">Demo congestion preview (not live telemetry).</dd>
+                      </div>
+                    )}
                   </dl>
                 )}
               </div>
+              {onToggleJamOnly && (
+                <button
+                  type="button"
+                  onClick={onToggleJamOnly}
+                  aria-pressed={jamOnly}
+                  className={`gv-focus rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition ${
+                    jamOnly
+                      ? "border-rose-400/50 bg-rose-500/20 text-rose-200"
+                      : "border-white/15 bg-white/[0.04] text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {jamOnly ? "JAMS ONLY" : "ALL ROADS"}
+                </button>
+              )}
+              {onToggleSimulation && (
+                <button
+                  type="button"
+                  onClick={onToggleSimulation}
+                  aria-pressed={simulationMode}
+                  title="Toggle illustrative traffic jam demonstration"
+                  className={`gv-focus rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition ${
+                    simulationMode
+                      ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
+                      : "border-white/15 bg-white/[0.04] text-slate-300 hover:text-cyan-200"
+                  }`}
+                >
+                  {simulationMode ? "LIVE" : "DEMO JAMS"}
+                </button>
+              )}
             </div>
           )}
 
@@ -236,21 +304,23 @@ export function BottomMapControls({
           </span>
 
           <DataFreshness status={dataFreshness} compact />
-          <span className="tabular-data hidden font-mono text-[10px] text-slate-400 xl:inline">
-            {formatRelativeFreshness(dataTimestamp)}
-          </span>
+          {dataFreshness !== "unavailable" && (
+            <span className="tabular-data hidden font-mono text-[10px] text-slate-400 xl:inline">
+              {formatRelativeFreshness(dataTimestamp)}
+            </span>
+          )}
         </div>
 
         {/* BOTTOM-RIGHT: Mobile Sheet Toggles, Map Reset, Fullscreen, Export, Ask GeoVista AI */}
         <div className="pointer-events-auto flex items-center gap-1.5">
-          {/* Mobile Quick Toggles for Left/Right Drawers */}
+          {/* Mobile Quick Toggles for Left/Right Drawers, Agent Hub & SOS */}
           <div className="gv-glass flex items-center gap-1 rounded-[11px] p-1 md:hidden">
             <button
               type="button"
               onClick={onToggleLeftMobile}
               aria-label="Toggle map layers"
               className={cn(
-                "rounded-[7px] px-2 py-1.5 text-[11px] font-medium",
+                "rounded-[7px] px-1.5 py-1.5 text-[11px] font-medium",
                 !leftCollapsed ? "bg-[#22D3EE]/15 text-[#22D3EE]" : "text-slate-300"
               )}
             >
@@ -261,13 +331,57 @@ export function BottomMapControls({
               onClick={onToggleRightMobile}
               aria-label="Toggle city intelligence"
               className={cn(
-                "rounded-[7px] px-2 py-1.5 text-[11px] font-medium",
+                "rounded-[7px] px-1.5 py-1.5 text-[11px] font-medium",
                 !rightCollapsed ? "bg-[#22D3EE]/15 text-[#22D3EE]" : "text-slate-300"
               )}
             >
               <Activity className="h-3.5 w-3.5" />
             </button>
+            {onToggleAutomation && (
+              <button
+                type="button"
+                onClick={onToggleAutomation}
+                aria-label="Toggle Agent Hub"
+                title="Agent Hub"
+                className={cn(
+                  "rounded-[7px] px-1.5 py-1.5 text-[11px] font-medium",
+                  automationOpen ? "bg-[#22D3EE]/15 text-[#22D3EE]" : "text-slate-300"
+                )}
+              >
+                <Bot className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onOpenSOS && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenSOS();
+                }}
+                aria-label="Open emergency assistance"
+                title="Emergency SOS"
+                className="rounded-[7px] border border-[#EF4444]/80 bg-[#991B1B]/95 px-1.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#DC2626]"
+              >
+                <Siren className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
+
+          {showInlineSos && onOpenSOS && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenSOS();
+              }}
+              aria-label="Open emergency assistance"
+              title="Emergency SOS"
+              className="gv-focus hidden items-center gap-1 rounded-[11px] border border-[#EF4444] bg-[#991B1B]/95 px-2.5 py-2 text-[11px] font-bold tracking-wide text-white shadow-[0_8px_20px_-6px_rgba(239,68,68,0.55)] transition hover:bg-[#DC2626] md:inline-flex"
+            >
+              <Siren className="h-3.5 w-3.5 shrink-0" />
+              <span>SOS</span>
+            </button>
+          )}
 
           <div className="gv-glass flex items-center gap-1 rounded-[11px] p-1">
             <button

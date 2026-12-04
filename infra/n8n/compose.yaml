@@ -1,0 +1,72 @@
+services:
+  n8n:
+    # Verified stable n8n Community Edition version on Docker Hub
+    image: n8nio/n8n:3.5.2
+    container_name: geovista-n8n
+    restart: unless-stopped
+    ports:
+      # Bound to loopback ONLY; public HTTPS traffic enters exclusively via Caddy (443)
+      - "127.0.0.1:5678:5678"
+    environment:
+      - NODE_ENV=production
+      - N8N_HOST=${N8N_DOMAIN:?N8N_DOMAIN must be set}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - WEBHOOK_URL=https://${N8N_DOMAIN:?N8N_DOMAIN must be set}/
+      - N8N_PROXY_HOPS=1
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY must be set}
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_RUNNERS_ENABLED=true
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_HIRING_BANNER_ENABLED=false
+      - TZ=Asia/Kolkata
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - DB_TYPE=sqlite
+      - DB_SQLITE_VACUUM_ON_STARTUP=true
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
+      - EXECUTIONS_DATA_PRUNE_MAX_COUNT=5000
+      - GEOVISTA_BASE_URL=${GEOVISTA_BASE_URL:-https://geovista-ai.vercel.app}
+      - N8N_WEBHOOK_SECRET=${N8N_WEBHOOK_SECRET:?N8N_WEBHOOK_SECRET must be set}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - n8n_internal
+
+  caddy:
+    # Verified stable Caddy image on Docker Hub
+    image: caddy:2.11.9-alpine
+    container_name: geovista-caddy
+    restart: unless-stopped
+    depends_on:
+      n8n:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - N8N_DOMAIN=${N8N_DOMAIN:?N8N_DOMAIN must be set}
+      - ACME_EMAIL=${ACME_EMAIL:?ACME_EMAIL must be set}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - n8n_internal
+
+volumes:
+  n8n_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  n8n_internal:
+    driver: bridge

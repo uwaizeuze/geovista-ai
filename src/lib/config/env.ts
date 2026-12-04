@@ -92,8 +92,11 @@ export interface ServerEnvConfig {
   redisUrl?: string;
   authSecret: string;
   authSecretIsStrong: boolean;
+  freeOnlyMode: boolean;
   geminiApiKey?: string;
   geminiModel: string;
+  geminiDailyBudget: number;
+  geminiRpmLimit: number;
   openaiApiKey?: string;
   openaiModel: string;
   openweatherApiKey?: string;
@@ -103,20 +106,30 @@ export interface ServerEnvConfig {
   hereApiKey?: string;
   googleMapsApiKey?: string;
   mapboxAccessToken?: string;
+  n8nWebhookUrl?: string;
+  n8nApiKey?: string;
+  n8nWebhookSecret?: string;
 }
 
 export function getServerEnv(): ServerEnvConfig {
   const rawAuthSecret = cleanEnv(process.env.AUTH_SECRET);
   const authSecretIsStrong = Boolean(rawAuthSecret && rawAuthSecret.length >= 32 && rawAuthSecret !== DEVELOPMENT_AUTH_SECRET);
   const authSecret = isProductionRuntime() ? (authSecretIsStrong ? rawAuthSecret! : "") : rawAuthSecret ?? DEVELOPMENT_AUTH_SECRET;
+  const parsePositiveInt = (val: string | undefined, fallback: number) => {
+    const n = Number(cleanEnv(val));
+    return Number.isInteger(n) && n > 0 ? n : fallback;
+  };
 
   return {
     databaseUrl: cleanEnv(process.env.DATABASE_URL),
     redisUrl: cleanRedisUrl(process.env.REDIS_URL),
     authSecret,
     authSecretIsStrong,
+    freeOnlyMode: cleanEnv(process.env.FREE_ONLY_MODE)?.toLowerCase() !== "false",
     geminiApiKey: cleanEnv(process.env.GEMINI_API_KEY),
-    geminiModel: cleanEnv(process.env.GEMINI_MODEL) ?? "gemini-3-flash-preview",
+    geminiModel: cleanEnv(process.env.GEMINI_MODEL) ?? "gemini-3.5-flash-lite",
+    geminiDailyBudget: parsePositiveInt(process.env.GEMINI_DAILY_BUDGET, 250),
+    geminiRpmLimit: parsePositiveInt(process.env.GEMINI_RPM_LIMIT, 12),
     openaiApiKey: cleanEnv(process.env.OPENAI_API_KEY),
     openaiModel: cleanEnv(process.env.OPENAI_MODEL) ?? "gpt-4o-mini",
     openweatherApiKey: cleanEnv(process.env.OPENWEATHER_API_KEY),
@@ -126,6 +139,9 @@ export function getServerEnv(): ServerEnvConfig {
     hereApiKey: cleanEnv(process.env.HERE_API_KEY),
     googleMapsApiKey: cleanEnv(process.env.GOOGLE_MAPS_API_KEY),
     mapboxAccessToken: cleanEnv(process.env.MAPBOX_ACCESS_TOKEN),
+    n8nWebhookUrl: cleanEnv(process.env.N8N_WEBHOOK_URL),
+    n8nApiKey: cleanEnv(process.env.N8N_API_KEY),
+    n8nWebhookSecret: cleanEnv(process.env.N8N_WEBHOOK_SECRET),
   };
 }
 
@@ -136,7 +152,7 @@ export function redactDiagnosticError(error: unknown): string {
     config.authSecret, config.databaseUrl, config.redisUrl,
     config.geminiApiKey, config.openaiApiKey, config.tomtomApiKey, config.hereApiKey,
     config.mapboxAccessToken, config.googleMapsApiKey, config.openweatherApiKey,
-    config.weatherapiKey, config.tomorrowIoApiKey, cleanEnv(process.env.ADMIN_PASSWORD),
+    config.weatherapiKey, config.tomorrowIoApiKey, config.n8nApiKey, config.n8nWebhookSecret, cleanEnv(process.env.ADMIN_PASSWORD),
   ]) {
     if (secret && secret.length >= 6) message = message.replaceAll(secret, "[redacted]");
   }
@@ -157,9 +173,11 @@ export function getEnvDiagnostics() {
     authSecretStrong: env.authSecretIsStrong,
     authenticationAvailable: Boolean(env.authSecret),
     bootstrapAdminConfigured: Boolean(getBootstrapAdmin()),
+    freeOnlyMode: env.freeOnlyMode,
     providersConfigured: {
       gemini: Boolean(env.geminiApiKey),
       openai: Boolean(env.openaiApiKey),
+      n8nCommunity: Boolean(env.n8nWebhookUrl),
       openweather: Boolean(env.openweatherApiKey),
       weatherapi: Boolean(env.weatherapiKey),
       tomorrowIo: Boolean(env.tomorrowIoApiKey),

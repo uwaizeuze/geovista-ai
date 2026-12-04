@@ -358,7 +358,7 @@ function classifyOsmPoiGroup(tags: {
     return "restaurant";
   }
   if (
-    /hospital|clinic|pharmacy/i.test(tags.amenity ?? "") ||
+    /hospital|clinic|pharmacy|veterinary/i.test(tags.amenity ?? "") ||
     /chemist/i.test(tags.shop ?? "") ||
     /hospital/i.test(tags.landuse ?? "")
   ) {
@@ -400,6 +400,9 @@ const osmTags: Record<Exclude<NearbyCategory, "all">, string[]> = {
   fire_rescue: ['["amenity"="fire_station"]', '["emergency"="mountain_rescue"]'],
   roadside: ['["shop"~"^(car_repair|towing)$"]', '["emergency"="towing"]'],
   tourist_assistance: ['["tourism"="information"]["information"="office"]'],
+  veterinary: ['["amenity"="veterinary"]', '["healthcare"="veterinary"]'],
+  animal_rescue: ['["amenity"="animal_shelter"]', '["amenity"="veterinary"]'],
+  wildlife_rescue: ['["amenity"="animal_shelter"]', '["office"="forestry"]', '["amenity"="veterinary"]'],
   transit: ['["highway"="bus_stop"]', '["amenity"="bus_station"]', '["public_transport"="station"]', '["railway"~"^(station|halt|tram_stop)$"]'],
   services: ['["amenity"~"^(fuel|bank|atm)$"]'],
 };
@@ -421,6 +424,9 @@ const fallbackQueries: Record<NearbyCategory, string[]> = {
   fire_rescue: ["fire station", "mountain rescue"],
   roadside: ["car repair", "towing"],
   tourist_assistance: ["tourist information"],
+  veterinary: ["veterinary", "animal clinic"],
+  animal_rescue: ["animal shelter", "veterinary"],
+  wildlife_rescue: ["forest department", "veterinary"],
   transit: ["bus station", "train station"],
   services: ["bank", "fuel"],
 };

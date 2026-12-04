@@ -88,6 +88,129 @@ export interface Asset3DRecord {
   lodLevels: number;
 }
 
+export interface AgentTaskEntry {
+  id: string;
+  citySlug: string;
+  goal: string;
+  status: "queued" | "planning" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "quota_exhausted";
+  engine: string;
+  plan: string[];
+  resultSummary: string;
+  toolsCalled: string[];
+  validationStatus: "pending" | "verified" | "partial" | "failed";
+  idempotencyKey?: string | null;
+  durationMs: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentRunStepEntry {
+  id: string;
+  taskId: string;
+  stepName: string;
+  status: "started" | "completed" | "failed" | "awaiting_approval";
+  detail: string;
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface AgentScheduleEntry {
+  id: string;
+  name: string;
+  citySlug: string;
+  prompt: string;
+  intervalMinutes: number;
+  n8nEnabled: boolean;
+  enabled: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  createdAt: string;
+}
+
+export interface AgentApprovalEntry {
+  id: string;
+  taskId: string;
+  actionType: string;
+  payload: Record<string, unknown>;
+  summary: string;
+  status: "pending" | "approved" | "rejected";
+  reviewedBy: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface TravelItineraryRecord {
+  id: string;
+  userId: string | null;
+  citySlug: string;
+  title: string;
+  daysCount: number;
+  plan: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type BookingKind = "hotel" | "restaurant" | "activity" | "transport";
+export type BookingRequestStatus =
+  | "draft"
+  | "awaiting_approval"
+  | "referred"
+  | "confirmed"
+  | "cancelled"
+  | "unavailable";
+
+export interface BookingRequestRecord {
+  id: string;
+  idempotencyKey: string | null;
+  userId: string | null;
+  citySlug: string;
+  kind: BookingKind;
+  provider: string;
+  propertyName: string;
+  summary: Record<string, unknown>;
+  estimatedTotalInr: number | null;
+  confirmationRef: string | null;
+  bookingUrl: string | null;
+  status: BookingRequestStatus;
+  requiresApproval: boolean;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type RescueReportStatus =
+  | "draft"
+  | "awaiting_confirmation"
+  | "submitted"
+  | "acknowledged"
+  | "in_progress"
+  | "resolved"
+  | "unable_to_contact";
+
+export interface RescueReportRecord {
+  id: string;
+  idempotencyKey: string | null;
+  userId: string | null;
+  citySlug: string;
+  category: string;
+  animalType: string;
+  description: string;
+  urgency: "critical" | "urgent" | "standard";
+  lat: number | null;
+  lng: number | null;
+  locationLabel: string;
+  organizationId: string | null;
+  organizationName: string | null;
+  organizationPhone: string | null;
+  reporterContactRedacted: string | null;
+  consentGiven: boolean;
+  aiClassificationNote: string | null;
+  safetyGuidance: string;
+  status: RescueReportStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 class GeoVistaDatabase {
   private db: DatabaseSync;
   public readonly storageMode: "sqlite_file" | "sqlite_memory";
@@ -118,6 +241,7 @@ class GeoVistaDatabase {
   private migrate(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA busy_timeout = 5000;
       PRAGMA foreign_keys = ON;
 
       CREATE TABLE IF NOT EXISTS users (
@@ -284,7 +408,111 @@ class GeoVistaDatabase {
         license TEXT NOT NULL,
         lod_levels INTEGER NOT NULL DEFAULT 2
       );
+
+      CREATE TABLE IF NOT EXISTS agent_tasks (
+        id TEXT PRIMARY KEY,
+        city_slug TEXT NOT NULL,
+        goal TEXT NOT NULL,
+        status TEXT NOT NULL,
+        engine TEXT NOT NULL,
+        plan_json TEXT NOT NULL,
+        result_summary TEXT NOT NULL DEFAULT '',
+        tools_called_json TEXT NOT NULL DEFAULT '[]',
+        validation_status TEXT NOT NULL DEFAULT 'pending',
+        idempotency_key TEXT,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS agent_runs (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        step_name TEXT NOT NULL,
+        status TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS agent_schedules (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        city_slug TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        interval_minutes INTEGER NOT NULL DEFAULT 60,
+        n8n_enabled INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        last_run_at TEXT,
+        next_run_at TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS agent_approvals (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        action_type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        reviewed_by TEXT,
+        created_at TEXT NOT NULL,
+        reviewed_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS booking_requests (
+        id TEXT PRIMARY KEY,
+        idempotency_key TEXT UNIQUE,
+        user_id TEXT,
+        city_slug TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        property_name TEXT NOT NULL,
+        summary_json TEXT NOT NULL DEFAULT '{}',
+        estimated_total_inr REAL,
+        confirmation_ref TEXT,
+        booking_url TEXT,
+        status TEXT NOT NULL,
+        requires_approval INTEGER NOT NULL DEFAULT 1,
+        approved_by TEXT,
+        approved_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS rescue_reports (
+        id TEXT PRIMARY KEY,
+        idempotency_key TEXT UNIQUE,
+        user_id TEXT,
+        city_slug TEXT NOT NULL,
+        category TEXT NOT NULL,
+        animal_type TEXT NOT NULL,
+        description TEXT NOT NULL,
+        urgency TEXT NOT NULL,
+        lat REAL,
+        lng REAL,
+        location_label TEXT NOT NULL,
+        organization_id TEXT,
+        organization_name TEXT,
+        organization_phone TEXT,
+        reporter_contact_redacted TEXT,
+        consent_given INTEGER NOT NULL DEFAULT 0,
+        ai_classification_note TEXT,
+        safety_guidance TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
+
+    try {
+      this.db.exec("ALTER TABLE agent_tasks ADD COLUMN idempotency_key TEXT;");
+    } catch {
+      // Column already exists on fresh or migrated DB
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_agent_tasks_idem ON agent_tasks(idempotency_key);");
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_booking_requests_user ON booking_requests(user_id, created_at);");
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_rescue_reports_city ON rescue_reports(city_slug, status);");
   }
 
   private seedIfNeeded(): void {
@@ -1115,6 +1343,583 @@ class GeoVistaDatabase {
       lodLevels: Number(r.lod_levels),
     }));
   }
+
+  createAgentTask(params: {
+    id?: string;
+    citySlug: string;
+    goal: string;
+    status: AgentTaskEntry["status"];
+    engine: string;
+    plan: string[];
+    idempotencyKey?: string;
+  }): AgentTaskEntry {
+    const id = params.id ?? `task-${crypto.randomUUID().slice(0, 12)}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        "INSERT INTO agent_tasks (id, city_slug, goal, status, engine, plan_json, result_summary, tools_called_json, validation_status, idempotency_key, duration_ms, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '', '[]', 'pending', ?, 0, ?, ?)"
+      )
+      .run(
+        id,
+        params.citySlug,
+        params.goal,
+        params.status,
+        params.engine,
+        JSON.stringify(params.plan),
+        params.idempotencyKey ?? null,
+        now,
+        now
+      );
+    return {
+      id,
+      citySlug: params.citySlug,
+      goal: params.goal,
+      status: params.status,
+      engine: params.engine,
+      plan: params.plan,
+      resultSummary: "",
+      toolsCalled: [],
+      validationStatus: "pending",
+      idempotencyKey: params.idempotencyKey ?? null,
+      durationMs: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  getAgentTaskById(id: string): AgentTaskEntry | null {
+    const row = this.db.prepare("SELECT * FROM agent_tasks WHERE id = ?").get(id);
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      citySlug: String(row.city_slug),
+      goal: String(row.goal),
+      status: row.status as AgentTaskEntry["status"],
+      engine: String(row.engine),
+      plan: JSON.parse(String(row.plan_json || "[]")) as string[],
+      resultSummary: String(row.result_summary || ""),
+      toolsCalled: JSON.parse(String(row.tools_called_json || "[]")) as string[],
+      validationStatus: (row.validation_status || "pending") as AgentTaskEntry["validationStatus"],
+      idempotencyKey: row.idempotency_key ? String(row.idempotency_key) : null,
+      durationMs: Number(row.duration_ms || 0),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  findAgentTaskByIdempotencyKey(key: string): AgentTaskEntry | null {
+    const row = this.db
+      .prepare(
+        "SELECT * FROM agent_tasks WHERE idempotency_key = ? AND status NOT IN ('failed', 'cancelled') ORDER BY created_at DESC LIMIT 1"
+      )
+      .get(key);
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      citySlug: String(row.city_slug),
+      goal: String(row.goal),
+      status: row.status as AgentTaskEntry["status"],
+      engine: String(row.engine),
+      plan: JSON.parse(String(row.plan_json || "[]")) as string[],
+      resultSummary: String(row.result_summary || ""),
+      toolsCalled: JSON.parse(String(row.tools_called_json || "[]")) as string[],
+      validationStatus: (row.validation_status || "pending") as AgentTaskEntry["validationStatus"],
+      idempotencyKey: row.idempotency_key ? String(row.idempotency_key) : null,
+      durationMs: Number(row.duration_ms || 0),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  updateAgentTask(
+    id: string,
+    patch: Partial<Pick<AgentTaskEntry, "status" | "engine" | "plan" | "resultSummary" | "toolsCalled" | "validationStatus" | "durationMs">>
+  ): void {
+    const now = new Date().toISOString();
+    const existing = this.listAgentTasks(100).find((t) => t.id === id);
+    if (!existing) return;
+    this.db
+      .prepare(
+        "UPDATE agent_tasks SET status = ?, engine = ?, plan_json = ?, result_summary = ?, tools_called_json = ?, validation_status = ?, duration_ms = ?, updated_at = ? WHERE id = ?"
+      )
+      .run(
+        patch.status ?? existing.status,
+        patch.engine ?? existing.engine,
+        JSON.stringify(patch.plan ?? existing.plan),
+        patch.resultSummary ?? existing.resultSummary,
+        JSON.stringify(patch.toolsCalled ?? existing.toolsCalled),
+        patch.validationStatus ?? existing.validationStatus,
+        patch.durationMs ?? existing.durationMs,
+        now,
+        id
+      );
+  }
+
+  listAgentTasks(limit = 30): AgentTaskEntry[] {
+    const rows = this.db.prepare("SELECT * FROM agent_tasks ORDER BY created_at DESC LIMIT ?").all(limit);
+    return rows.map((r) => ({
+      id: String(r.id),
+      citySlug: String(r.city_slug),
+      goal: String(r.goal),
+      status: r.status as AgentTaskEntry["status"],
+      engine: String(r.engine),
+      plan: JSON.parse(String(r.plan_json || "[]")) as string[],
+      resultSummary: String(r.result_summary || ""),
+      toolsCalled: JSON.parse(String(r.tools_called_json || "[]")) as string[],
+      validationStatus: (r.validation_status || "pending") as AgentTaskEntry["validationStatus"],
+      idempotencyKey: r.idempotency_key ? String(r.idempotency_key) : null,
+      durationMs: Number(r.duration_ms || 0),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  addAgentRunStep(params: {
+    taskId: string;
+    stepName: string;
+    status: AgentRunStepEntry["status"];
+    detail: string;
+    durationMs?: number;
+  }): AgentRunStepEntry {
+    const id = `run-${crypto.randomUUID().slice(0, 12)}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        "INSERT INTO agent_runs (id, task_id, step_name, status, detail, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      )
+      .run(id, params.taskId, params.stepName, params.status, params.detail, params.durationMs ?? 0, now);
+    return {
+      id,
+      taskId: params.taskId,
+      stepName: params.stepName,
+      status: params.status,
+      detail: params.detail,
+      durationMs: params.durationMs ?? 0,
+      createdAt: now,
+    };
+  }
+
+  listAgentRuns(limit = 60): AgentRunStepEntry[] {
+    const rows = this.db.prepare("SELECT * FROM agent_runs ORDER BY created_at DESC LIMIT ?").all(limit);
+    return rows.map((r) => ({
+      id: String(r.id),
+      taskId: String(r.task_id),
+      stepName: String(r.step_name),
+      status: r.status as AgentRunStepEntry["status"],
+      detail: String(r.detail),
+      durationMs: Number(r.duration_ms || 0),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  listAgentSchedules(): AgentScheduleEntry[] {
+    const rows = this.db.prepare("SELECT * FROM agent_schedules ORDER BY created_at DESC").all();
+    return rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      citySlug: String(r.city_slug),
+      prompt: String(r.prompt),
+      intervalMinutes: Number(r.interval_minutes),
+      n8nEnabled: Boolean(r.n8n_enabled),
+      enabled: Boolean(r.enabled),
+      lastRunAt: r.last_run_at ? String(r.last_run_at) : null,
+      nextRunAt: r.next_run_at ? String(r.next_run_at) : null,
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  getDueAgentSchedules(limit = 3): AgentScheduleEntry[] {
+    const now = new Date().toISOString();
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM agent_schedules WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?) ORDER BY COALESCE(next_run_at, created_at) ASC LIMIT ?"
+      )
+      .all(now, limit);
+    return rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      citySlug: String(r.city_slug),
+      prompt: String(r.prompt),
+      intervalMinutes: Number(r.interval_minutes),
+      n8nEnabled: Boolean(r.n8n_enabled),
+      enabled: Boolean(r.enabled),
+      lastRunAt: r.last_run_at ? String(r.last_run_at) : null,
+      nextRunAt: r.next_run_at ? String(r.next_run_at) : null,
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  upsertAgentSchedule(params: {
+    id?: string;
+    name: string;
+    citySlug: string;
+    prompt: string;
+    intervalMinutes: number;
+    n8nEnabled: boolean;
+    enabled: boolean;
+  }): AgentScheduleEntry {
+    const id = params.id ?? `sched-${crypto.randomUUID().slice(0, 10)}`;
+    const now = new Date().toISOString();
+    const nextRun = params.enabled
+      ? new Date(Date.now() + params.intervalMinutes * 60_000).toISOString()
+      : null;
+    this.db
+      .prepare(
+        `INSERT INTO agent_schedules (id, name, city_slug, prompt, interval_minutes, n8n_enabled, enabled, next_run_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, city_slug = excluded.city_slug, prompt = excluded.prompt,
+         interval_minutes = excluded.interval_minutes, n8n_enabled = excluded.n8n_enabled, enabled = excluded.enabled, next_run_at = excluded.next_run_at`
+      )
+      .run(id, params.name, params.citySlug, params.prompt, params.intervalMinutes, params.n8nEnabled ? 1 : 0, params.enabled ? 1 : 0, nextRun, now);
+    return {
+      id,
+      name: params.name,
+      citySlug: params.citySlug,
+      prompt: params.prompt,
+      intervalMinutes: params.intervalMinutes,
+      n8nEnabled: params.n8nEnabled,
+      enabled: params.enabled,
+      lastRunAt: null,
+      nextRunAt: nextRun,
+      createdAt: now,
+    };
+  }
+
+  markScheduleRan(id: string): void {
+    const sched = this.listAgentSchedules().find((s) => s.id === id);
+    if (!sched) return;
+    const now = new Date().toISOString();
+    const nextRun = sched.enabled
+      ? new Date(Date.now() + sched.intervalMinutes * 60_000).toISOString()
+      : null;
+    this.db
+      .prepare("UPDATE agent_schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?")
+      .run(now, nextRun, id);
+  }
+
+  deleteAgentSchedule(id: string): void {
+    this.db.prepare("DELETE FROM agent_schedules WHERE id = ?").run(id);
+  }
+
+  createAgentApproval(params: {
+    taskId: string;
+    actionType: string;
+    payload: Record<string, unknown>;
+    summary: string;
+  }): AgentApprovalEntry {
+    const id = `appr-${crypto.randomUUID().slice(0, 10)}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        "INSERT INTO agent_approvals (id, task_id, action_type, payload_json, summary, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)"
+      )
+      .run(id, params.taskId, params.actionType, JSON.stringify(params.payload), params.summary, now);
+    return {
+      id,
+      taskId: params.taskId,
+      actionType: params.actionType,
+      payload: params.payload,
+      summary: params.summary,
+      status: "pending",
+      reviewedBy: null,
+      createdAt: now,
+      reviewedAt: null,
+    };
+  }
+
+  listAgentApprovals(): AgentApprovalEntry[] {
+    const rows = this.db.prepare("SELECT * FROM agent_approvals ORDER BY created_at DESC LIMIT 40").all();
+    return rows.map((r) => ({
+      id: String(r.id),
+      taskId: String(r.task_id),
+      actionType: String(r.action_type),
+      payload: JSON.parse(String(r.payload_json || "{}")) as Record<string, unknown>,
+      summary: String(r.summary),
+      status: r.status as AgentApprovalEntry["status"],
+      reviewedBy: r.reviewed_by ? String(r.reviewed_by) : null,
+      createdAt: String(r.created_at),
+      reviewedAt: r.reviewed_at ? String(r.reviewed_at) : null,
+    }));
+  }
+
+  resolveAgentApproval(id: string, status: "approved" | "rejected", reviewedBy: string): AgentApprovalEntry | null {
+    const now = new Date().toISOString();
+    this.db
+      .prepare("UPDATE agent_approvals SET status = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?")
+      .run(status, reviewedBy, now, id);
+    return this.listAgentApprovals().find((a) => a.id === id) ?? null;
+  }
+
+  saveTravelItinerary(params: {
+    id?: string;
+    userId?: string | null;
+    citySlug: string;
+    title: string;
+    daysCount: number;
+    plan: Record<string, unknown>;
+  }): TravelItineraryRecord {
+    const id = params.id ?? `itin-${crypto.randomUUID().slice(0, 12)}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO travel_itineraries (id, user_id, city_slug, title, days_count, plan_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, days_count = excluded.days_count, plan_json = excluded.plan_json`
+      )
+      .run(id, params.userId ?? null, params.citySlug, params.title, params.daysCount, JSON.stringify(params.plan), now);
+    return this.getTravelItineraryById(id)!;
+  }
+
+  getTravelItineraryById(id: string): TravelItineraryRecord | null {
+    const row = this.db.prepare("SELECT * FROM travel_itineraries WHERE id = ?").get(id);
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      userId: row.user_id ? String(row.user_id) : null,
+      citySlug: String(row.city_slug),
+      title: String(row.title),
+      daysCount: Number(row.days_count),
+      plan: JSON.parse(String(row.plan_json || "{}")) as Record<string, unknown>,
+      createdAt: String(row.created_at),
+    };
+  }
+
+  listTravelItineraries(userId?: string | null, limit = 20): TravelItineraryRecord[] {
+    const rows = userId
+      ? this.db
+          .prepare("SELECT * FROM travel_itineraries WHERE user_id = ? OR user_id IS NULL ORDER BY created_at DESC LIMIT ?")
+          .all(userId, limit)
+      : this.db.prepare("SELECT * FROM travel_itineraries WHERE user_id IS NULL ORDER BY created_at DESC LIMIT ?").all(limit);
+    return rows.map((row) => ({
+      id: String(row.id),
+      userId: row.user_id ? String(row.user_id) : null,
+      citySlug: String(row.city_slug),
+      title: String(row.title),
+      daysCount: Number(row.days_count),
+      plan: JSON.parse(String(row.plan_json || "{}")) as Record<string, unknown>,
+      createdAt: String(row.created_at),
+    }));
+  }
+
+  deleteTravelItinerary(id: string): void {
+    this.db.prepare("DELETE FROM travel_itineraries WHERE id = ?").run(id);
+  }
+
+  private mapBookingRow(row: Record<string, unknown>): BookingRequestRecord {
+    return {
+      id: String(row.id),
+      idempotencyKey: row.idempotency_key ? String(row.idempotency_key) : null,
+      userId: row.user_id ? String(row.user_id) : null,
+      citySlug: String(row.city_slug),
+      kind: row.kind as BookingKind,
+      provider: String(row.provider),
+      propertyName: String(row.property_name),
+      summary: JSON.parse(String(row.summary_json || "{}")) as Record<string, unknown>,
+      estimatedTotalInr: row.estimated_total_inr === null || row.estimated_total_inr === undefined ? null : Number(row.estimated_total_inr),
+      confirmationRef: row.confirmation_ref ? String(row.confirmation_ref) : null,
+      bookingUrl: row.booking_url ? String(row.booking_url) : null,
+      status: row.status as BookingRequestStatus,
+      requiresApproval: Number(row.requires_approval) === 1,
+      approvedBy: row.approved_by ? String(row.approved_by) : null,
+      approvedAt: row.approved_at ? String(row.approved_at) : null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  createOrGetBookingRequest(params: {
+    idempotencyKey?: string | null;
+    userId?: string | null;
+    citySlug: string;
+    kind: BookingKind;
+    provider: string;
+    propertyName: string;
+    summary: Record<string, unknown>;
+    estimatedTotalInr?: number | null;
+    bookingUrl?: string | null;
+    status?: BookingRequestStatus;
+    requiresApproval?: boolean;
+  }): { record: BookingRequestRecord; deduplicated: boolean } {
+    if (params.idempotencyKey) {
+      const existing = this.db
+        .prepare("SELECT * FROM booking_requests WHERE idempotency_key = ? LIMIT 1")
+        .get(params.idempotencyKey);
+      if (existing) {
+        return { record: this.mapBookingRow(existing), deduplicated: true };
+      }
+    }
+    const id = `bkg-${crypto.randomUUID().slice(0, 12)}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO booking_requests (id, idempotency_key, user_id, city_slug, kind, provider, property_name, summary_json, estimated_total_inr, confirmation_ref, booking_url, status, requires_approval, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        params.idempotencyKey ?? null,
+        params.userId ?? null,
+        params.citySlug,
+        params.kind,
+        params.provider,
+        params.propertyName,
+        JSON.stringify(params.summary),
+        params.estimatedTotalInr ?? null,
+        params.bookingUrl ?? null,
+        params.status ?? "awaiting_approval",
+        params.requiresApproval === false ? 0 : 1,
+        now,
+        now
+      );
+    return { record: this.getBookingRequestById(id)!, deduplicated: false };
+  }
+
+  getBookingRequestById(id: string): BookingRequestRecord | null {
+    const row = this.db.prepare("SELECT * FROM booking_requests WHERE id = ?").get(id);
+    return row ? this.mapBookingRow(row) : null;
+  }
+
+  listBookingRequests(userId?: string | null, includeAll = false, limit = 30): BookingRequestRecord[] {
+    const rows = includeAll
+      ? this.db.prepare("SELECT * FROM booking_requests ORDER BY created_at DESC LIMIT ?").all(limit)
+      : userId
+        ? this.db.prepare("SELECT * FROM booking_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT ?").all(userId, limit)
+        : [];
+    return rows.map((r) => this.mapBookingRow(r));
+  }
+
+  updateBookingRequestStatus(
+    id: string,
+    patch: {
+      status: BookingRequestStatus;
+      approvedBy?: string | null;
+      confirmationRef?: string | null;
+    }
+  ): BookingRequestRecord | null {
+    const existing = this.getBookingRequestById(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE booking_requests SET status = ?, approved_by = ?, approved_at = ?, confirmation_ref = ?, updated_at = ? WHERE id = ?`
+      )
+      .run(
+        patch.status,
+        patch.approvedBy !== undefined ? patch.approvedBy : existing.approvedBy,
+        patch.approvedBy ? now : existing.approvedAt,
+        patch.confirmationRef !== undefined ? patch.confirmationRef : existing.confirmationRef,
+        now,
+        id
+      );
+    return this.getBookingRequestById(id);
+  }
+
+  private mapRescueRow(row: Record<string, unknown>): RescueReportRecord {
+    return {
+      id: String(row.id),
+      idempotencyKey: row.idempotency_key ? String(row.idempotency_key) : null,
+      userId: row.user_id ? String(row.user_id) : null,
+      citySlug: String(row.city_slug),
+      category: String(row.category),
+      animalType: String(row.animal_type),
+      description: String(row.description),
+      urgency: row.urgency as RescueReportRecord["urgency"],
+      lat: row.lat === null || row.lat === undefined ? null : Number(row.lat),
+      lng: row.lng === null || row.lng === undefined ? null : Number(row.lng),
+      locationLabel: String(row.location_label),
+      organizationId: row.organization_id ? String(row.organization_id) : null,
+      organizationName: row.organization_name ? String(row.organization_name) : null,
+      organizationPhone: row.organization_phone ? String(row.organization_phone) : null,
+      reporterContactRedacted: row.reporter_contact_redacted ? String(row.reporter_contact_redacted) : null,
+      consentGiven: Number(row.consent_given) === 1,
+      aiClassificationNote: row.ai_classification_note ? String(row.ai_classification_note) : null,
+      safetyGuidance: String(row.safety_guidance),
+      status: row.status as RescueReportStatus,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  createOrGetRescueReport(params: {
+    idempotencyKey?: string | null;
+    userId?: string | null;
+    citySlug: string;
+    category: string;
+    animalType: string;
+    description: string;
+    urgency: "critical" | "urgent" | "standard";
+    lat?: number | null;
+    lng?: number | null;
+    locationLabel: string;
+    organizationId?: string | null;
+    organizationName?: string | null;
+    organizationPhone?: string | null;
+    reporterContactRedacted?: string | null;
+    consentGiven: boolean;
+    aiClassificationNote?: string | null;
+    safetyGuidance: string;
+    status?: RescueReportStatus;
+  }): { record: RescueReportRecord; deduplicated: boolean } {
+    if (params.idempotencyKey) {
+      const existing = this.db
+        .prepare("SELECT * FROM rescue_reports WHERE idempotency_key = ? LIMIT 1")
+        .get(params.idempotencyKey);
+      if (existing) {
+        return { record: this.mapRescueRow(existing), deduplicated: true };
+      }
+    }
+    const id = `rsc-${crypto.randomUUID().slice(0, 12)}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO rescue_reports (id, idempotency_key, user_id, city_slug, category, animal_type, description, urgency, lat, lng, location_label, organization_id, organization_name, organization_phone, reporter_contact_redacted, consent_given, ai_classification_note, safety_guidance, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        params.idempotencyKey ?? null,
+        params.userId ?? null,
+        params.citySlug,
+        params.category,
+        params.animalType,
+        params.description,
+        params.urgency,
+        params.lat ?? null,
+        params.lng ?? null,
+        params.locationLabel,
+        params.organizationId ?? null,
+        params.organizationName ?? null,
+        params.organizationPhone ?? null,
+        params.reporterContactRedacted ?? null,
+        params.consentGiven ? 1 : 0,
+        params.aiClassificationNote ?? null,
+        params.safetyGuidance,
+        params.status ?? "awaiting_confirmation",
+        now,
+        now
+      );
+    return { record: this.getRescueReportById(id)!, deduplicated: false };
+  }
+
+  getRescueReportById(id: string): RescueReportRecord | null {
+    const row = this.db.prepare("SELECT * FROM rescue_reports WHERE id = ?").get(id);
+    return row ? this.mapRescueRow(row) : null;
+  }
+
+  listRescueReports(userId?: string | null, includeAll = false, limit = 30): RescueReportRecord[] {
+    const rows = includeAll
+      ? this.db.prepare("SELECT * FROM rescue_reports ORDER BY created_at DESC LIMIT ?").all(limit)
+      : userId
+        ? this.db.prepare("SELECT * FROM rescue_reports WHERE user_id = ? ORDER BY created_at DESC LIMIT ?").all(userId, limit)
+        : [];
+    return rows.map((r) => this.mapRescueRow(r));
+  }
+
+  updateRescueReportStatus(id: string, status: RescueReportStatus): RescueReportRecord | null {
+    const now = new Date().toISOString();
+    this.db.prepare("UPDATE rescue_reports SET status = ?, updated_at = ? WHERE id = ?").run(status, now, id);
+    return this.getRescueReportById(id);
+  }
 }
 
 const globalForDb = globalThis as unknown as {
@@ -1122,8 +1927,23 @@ const globalForDb = globalThis as unknown as {
 };
 
 export function getDb(): GeoVistaDatabase {
-  if (!globalForDb.__geovistaDb) {
-    globalForDb.__geovistaDb = new GeoVistaDatabase();
+  const existing = globalForDb.__geovistaDb;
+  if (
+    !existing ||
+    !(existing instanceof GeoVistaDatabase) ||
+    typeof existing.getDueAgentSchedules !== "function" ||
+    typeof existing.createOrGetBookingRequest !== "function"
+  ) {
+    if (existing && typeof (existing as unknown as { db?: { close?: () => void } }).db?.close === "function") {
+      try {
+        (existing as unknown as { db: { close: () => void } }).db.close();
+      } catch {
+        // Ignore SQLite close errors during Next.js hot module replacement
+      }
+    }
+    const fresh = new GeoVistaDatabase();
+    globalForDb.__geovistaDb = fresh;
+    return fresh;
   }
-  return globalForDb.__geovistaDb;
+  return existing;
 }

@@ -1,0 +1,111 @@
+{
+  "name": "GeoVista AI Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "geovista-agent",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "gv-webhook-agent",
+      "name": "GeoVista Agent Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "geovista-agent"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body || input;\nconst staticData = $getWorkflowStaticData('global');\nstaticData.recentTaskIds = staticData.recentTaskIds || {};\nconst now = Date.now();\nfor (const [k, ts] of Object.entries(staticData.recentTaskIds)) {\n  if (now - ts > 3600000) delete staticData.recentTaskIds[k];\n}\nif (!body.event && !body.goal) {\n  throw new Error('Validation failed: payload must contain event or goal.');\n}\nconst dedupKey = String(body.taskId || `${body.event || 'callback'}:${body.citySlug || 'srinagar'}:${body.goal || ''}`);\nconst isDuplicate = Boolean(staticData.recentTaskIds[dedupKey]);\nstaticData.recentTaskIds[dedupKey] = now;\nreturn [{\n  json: {\n    dedupKey,\n    isDuplicate,\n    event: body.event || 'geovista.manual.dispatch',\n    taskId: body.taskId || `n8n-${now}`,\n    citySlug: String(body.citySlug || 'srinagar').slice(0, 80),\n    goal: body.goal ? String(body.goal).slice(0, 600) : null,\n    summary: String(body.summary || '').slice(0, 600),\n    requireApproval: Boolean(body.requireApproval),\n    freeOnlyMode: body.freeOnlyMode !== false\n  }\n}];"
+      },
+      "id": "gv-validate-dedup",
+      "name": "Validate & Deduplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !$json.isDuplicate && Boolean($json.goal) }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "gv-if-execute",
+      "name": "Should Execute Callback",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/automation/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ goal: $json.goal, citySlug: $json.citySlug, requireApproval: $json.requireApproval, dispatchN8n: false }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "gv-call-geovista",
+      "name": "Execute GeoVista LangGraph",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "position": [900, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, workflow: 'GeoVista AI Automation', status: $json.error ? 'handled_error' : 'processed', timestamp: new Date().toISOString(), result: $json }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "gv-respond",
+      "name": "Structured JSON Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1140, 300]
+    }
+  ],
+  "connections": {
+    "GeoVista Agent Webhook": {
+      "main": [[{ "node": "Validate & Deduplicate", "type": "main", "index": 0 }]]
+    },
+    "Validate & Deduplicate": {
+      "main": [[{ "node": "Should Execute Callback", "type": "main", "index": 0 }]]
+    },
+    "Should Execute Callback": {
+      "main": [
+        [{ "node": "Execute GeoVista LangGraph", "type": "main", "index": 0 }],
+        [{ "node": "Structured JSON Response", "type": "main", "index": 0 }]
+      ]
+    },
+    "Execute GeoVista LangGraph": {
+      "main": [[{ "node": "Structured JSON Response", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "autonomous-agent"]
+}

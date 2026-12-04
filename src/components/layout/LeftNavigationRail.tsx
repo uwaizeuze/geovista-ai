@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   BedDouble,
   Bookmark,
+  Bot,
   ChevronLeft,
   ChevronRight,
   CloudSun,
@@ -29,6 +30,7 @@ export type RailSection =
   | "restaurants"
   | "weather"
   | "sos"
+  | "automation"
   | "layers"
   | "saved"
   | "settings";
@@ -59,6 +61,7 @@ const RAIL_ITEMS: Array<{
   { id: "restaurants", label: "Restaurants", icon: Utensils },
   { id: "weather", label: "Weather", icon: CloudSun },
   { id: "sos", label: "Emergency SOS", icon: Siren, tone: "emergency" },
+  { id: "automation", label: "Agent Hub", icon: Bot },
   { id: "layers", label: "Map Layers", icon: Layers },
   { id: "saved", label: "Saved Places", icon: Bookmark },
   { id: "settings", label: "Settings", icon: Settings2 },
@@ -89,7 +92,7 @@ export function LeftNavigationRail({
     <nav
       aria-label="Primary workspace navigation"
       className={cn(
-        "gv-glass pointer-events-auto fixed left-3 top-[68px] z-40 hidden flex-col rounded-[14px] p-1.5 transition-all duration-200 md:flex",
+        "gv-glass pointer-events-auto fixed left-3 top-[112px] z-40 hidden flex-col rounded-[14px] p-1.5 transition-all duration-200 md:flex lg:top-[68px]",
         expanded ? "w-44" : "w-12"
       )}
     >

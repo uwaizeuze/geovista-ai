@@ -1,0 +1,36 @@
+name: GeoVista Autonomous Free Scheduler
+
+# Permanently free (₹0/month) cloud scheduler replacing paid SaaS workflow trials.
+# Public repos: unlimited GitHub-hosted minutes. Private repos: ~2,000 free Linux min/mo.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  autonomous-tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check GeoVista Health Endpoint
+        run: |
+          BASE_URL="${{ vars.GEOVISTA_BASE_URL }}"
+          if [ -z "$BASE_URL" ]; then
+            BASE_URL="https://geovista-ai.vercel.app"
+          fi
+          curl -fsS --max-time 15 "${BASE_URL}/api/health"
+
+      - name: Execute Due Autonomous Agent Schedules
+        env:
+          N8N_WEBHOOK_SECRET: ${{ secrets.N8N_WEBHOOK_SECRET }}
+          GEOVISTA_BASE_URL: ${{ vars.GEOVISTA_BASE_URL }}
+        run: |
+          BASE_URL="${GEOVISTA_BASE_URL:-https://geovista-ai.vercel.app}"
+          if [ -z "$N8N_WEBHOOK_SECRET" ]; then
+            echo "N8N_WEBHOOK_SECRET repository secret not set yet; skipping authenticated tick."
+            exit 0
+          fi
+          curl -fsS --max-time 30 -X POST \
+            -H "x-webhook-secret: ${N8N_WEBHOOK_SECRET}" \
+            "${BASE_URL}/api/automation/tick"

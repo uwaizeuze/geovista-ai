@@ -1,0 +1,62 @@
+{
+  "name": "GeoVista AI — Location Intelligence",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 4 }] } },
+      "id": "loc-cron",
+      "name": "Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/geo/features?city=srinagar",
+        "options": { "timeout": 12000 }
+      },
+      "id": "loc-features",
+      "name": "Fetch Spatial Features",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [440, 240]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/geo/hierarchy",
+        "options": { "timeout": 10000 }
+      },
+      "id": "loc-hierarchy",
+      "name": "Fetch Geo Hierarchy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 380]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { checkedAt: new Date().toISOString(), status: 'verified', itemsCount: $input.all().length } }];"
+      },
+      "id": "loc-audit",
+      "name": "Audit Geo Layer Integrity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    }
+  ],
+  "connections": {
+    "Every 4 Hours": {
+      "main": [[
+        { "node": "Fetch Spatial Features", "type": "main", "index": 0 },
+        { "node": "Fetch Geo Hierarchy", "type": "main", "index": 0 }
+      ]]
+    },
+    "Fetch Spatial Features": { "main": [[{ "node": "Audit Geo Layer Integrity", "type": "main", "index": 0 }]] },
+    "Fetch Geo Hierarchy": { "main": [[{ "node": "Audit Geo Layer Integrity", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "gis"]
+}

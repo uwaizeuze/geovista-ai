@@ -14,6 +14,7 @@ import {
   Sunrise,
   Sunset,
 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import type { LiveWeatherIntelligence } from "@/lib/types/geo";
 import { DataFreshness } from "@/components/ui/DataFreshness";
 
@@ -52,9 +53,15 @@ function ConditionIcon({ code, className = "h-7 w-7" }: { code: number; classNam
 
 export function WeatherCard({ weather, tempUnit, mounted }: WeatherCardProps) {
   const rainProb = weather.hourly[0]?.precipitationProbability;
+  const reducedMotion = useReducedMotion();
 
   return (
-    <section className="rounded-[10px] border border-white/[0.07] bg-[#0B1220]/75 p-3">
+    <motion.section
+      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className="rounded-[10px] border border-white/[0.08] bg-[#0B1220]/80 p-3 transition-colors hover:border-cyan-400/25"
+    >
       <div className="mb-2.5 flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-300">
           <CloudSun className="h-3.5 w-3.5 text-[#22D3EE]" strokeWidth={1.75} />
@@ -98,7 +105,7 @@ export function WeatherCard({ weather, tempUnit, mounted }: WeatherCardProps) {
 
           {/* 4-Column Metric Grid */}
           <div className="mt-3 grid grid-cols-2 gap-1.5 text-[11px] sm:grid-cols-4">
-            <div className="rounded-[8px] border border-white/[0.05] bg-[#111827]/70 px-2 py-1.5">
+            <div className="rounded-[8px] border border-white/[0.06] bg-[#111827]/75 px-2 py-1.5 transition-colors hover:border-cyan-400/30 hover:bg-[#162131]/85">
               <div className="flex items-center gap-1 text-[9px] text-slate-400">
                 <Droplets className="h-2.5 w-2.5 text-[#38BDF8]" /> Humidity
               </div>
@@ -107,7 +114,7 @@ export function WeatherCard({ weather, tempUnit, mounted }: WeatherCardProps) {
               </div>
             </div>
 
-            <div className="rounded-[8px] border border-white/[0.05] bg-[#111827]/70 px-2 py-1.5">
+            <div className="rounded-[8px] border border-white/[0.06] bg-[#111827]/75 px-2 py-1.5 transition-colors hover:border-cyan-400/30 hover:bg-[#162131]/85">
               <div className="flex items-center gap-1 text-[9px] text-slate-400">
                 <Wind className="h-2.5 w-2.5 text-[#22D3EE]" /> Wind
               </div>
@@ -116,7 +123,7 @@ export function WeatherCard({ weather, tempUnit, mounted }: WeatherCardProps) {
               </div>
             </div>
 
-            <div className="rounded-[8px] border border-white/[0.05] bg-[#111827]/70 px-2 py-1.5">
+            <div className="rounded-[8px] border border-white/[0.06] bg-[#111827]/75 px-2 py-1.5 transition-colors hover:border-cyan-400/30 hover:bg-[#162131]/85">
               <div className="flex items-center gap-1 text-[9px] text-slate-400">
                 <Eye className="h-2.5 w-2.5 text-[#34D399]" /> Visibility
               </div>
@@ -127,7 +134,7 @@ export function WeatherCard({ weather, tempUnit, mounted }: WeatherCardProps) {
               </div>
             </div>
 
-            <div className="rounded-[8px] border border-white/[0.05] bg-[#111827]/70 px-2 py-1.5">
+            <div className="rounded-[8px] border border-white/[0.06] bg-[#111827]/75 px-2 py-1.5 transition-colors hover:border-cyan-400/30 hover:bg-[#162131]/85">
               <div className="flex items-center gap-1 text-[9px] text-slate-400">
                 <Umbrella className="h-2.5 w-2.5 text-[#FBBF24]" /> Rain Prob
               </div>
@@ -221,12 +228,22 @@ export function WeatherCard({ weather, tempUnit, mounted }: WeatherCardProps) {
             Source: {weather.provider}
           </div>
         </>
+      ) : weather.freshness === "cached" ? (
+        <div className="space-y-2 motion-safe:animate-pulse" role="status" aria-label="Syncing live weather telemetry">
+          <div className="h-12 rounded-[8px] bg-white/[0.06]" />
+          <div className="grid grid-cols-4 gap-1.5">
+            <div className="h-10 rounded-[8px] bg-white/[0.05]" />
+            <div className="h-10 rounded-[8px] bg-white/[0.05]" />
+            <div className="h-10 rounded-[8px] bg-white/[0.05]" />
+            <div className="h-10 rounded-[8px] bg-white/[0.05]" />
+          </div>
+        </div>
       ) : (
         <div className="rounded-[8px] border border-white/[0.06] bg-[#111827]/70 p-2.5 text-[11px] text-slate-300">
           Open-Meteo telemetry temporarily unreachable. GeoVista never displays fabricated weather
           readings.
         </div>
       )}
-    </section>
+    </motion.section>
   );
 }

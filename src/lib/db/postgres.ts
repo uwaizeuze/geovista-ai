@@ -327,12 +327,64 @@ CREATE TABLE IF NOT EXISTS user_reports (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS agent_tasks (
+  id TEXT PRIMARY KEY,
+  city_slug TEXT NOT NULL,
+  goal TEXT NOT NULL,
+  status TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  plan_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  result_summary TEXT,
+  tools_called_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  validation_status TEXT NOT NULL DEFAULT 'pending',
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES agent_tasks(id) ON DELETE CASCADE,
+  step_name TEXT NOT NULL,
+  status TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_schedules (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  city_slug TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  interval_minutes INTEGER NOT NULL DEFAULT 60,
+  n8n_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  last_run_at TIMESTAMPTZ,
+  next_run_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_approvals (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES agent_tasks(id) ON DELETE CASCADE,
+  action_type TEXT NOT NULL,
+  payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  summary TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  resolved_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at TIMESTAMPTZ
+);
+
 CREATE INDEX IF NOT EXISTS idx_pg_dest_location_gist ON destinations USING GIST (location);
 CREATE INDEX IF NOT EXISTS idx_pg_dest_city ON destinations (city_slug, category);
 CREATE INDEX IF NOT EXISTS idx_pg_roads_gist ON roads USING GIST (geometry);
 CREATE INDEX IF NOT EXISTS idx_pg_boundaries_gist ON geographical_boundaries USING GIST (geometry);
 CREATE INDEX IF NOT EXISTS idx_pg_weather_obs ON weather_observations (city_slug, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pg_traffic_obs ON traffic_observations (road_id, observed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pg_agent_tasks_created ON agent_tasks (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pg_agent_runs_task ON agent_runs (task_id, created_at ASC);
 `;
 
 async function migrateAndSeedPostgres(): Promise<void> {
@@ -742,5 +794,170 @@ export async function pgRecordAgentLog(entry: {
     );
   } catch {
     // Non-blocking log
+  }
+}
+
+export async function pgUpsertAgentTask(task: {
+  id: string;
+  citySlug: string;
+  goal: string;
+  status: string;
+  engine: string;
+  plan: string[];
+  resultSummary: string | null;
+  toolsCalled: string[];
+  validationStatus: string;
+  durationMs: number;
+}): Promise<void> {
+  const pool = getPgPool();
+  if (!pool) return;
+  try {
+    if (!(await ensurePostgresReady())) return;
+    await pool.query(
+      `INSERT INTO agent_tasks (
+         id, city_slug, goal, status, engine, plan_json, result_summary,
+         tools_called_json, validation_status, duration_ms
+       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb, $9, $10)
+       ON CONFLICT (id) DO UPDATE SET
+         status = EXCLUDED.status,
+         engine = EXCLUDED.engine,
+         plan_json = EXCLUDED.plan_json,
+         result_summary = EXCLUDED.result_summary,
+         tools_called_json = EXCLUDED.tools_called_json,
+         validation_status = EXCLUDED.validation_status,
+         duration_ms = EXCLUDED.duration_ms,
+         updated_at = NOW()`,
+      [
+        task.id,
+        task.citySlug,
+        task.goal.slice(0, 600),
+        task.status,
+        task.engine,
+        JSON.stringify(task.plan),
+        task.resultSummary,
+        JSON.stringify(task.toolsCalled),
+        task.validationStatus,
+        task.durationMs,
+      ]
+    );
+  } catch {
+    // Non-blocking automation sync
+  }
+}
+
+export async function pgRecordAgentRunStep(step: {
+  id: string;
+  taskId: string;
+  stepName: string;
+  status: string;
+  detail: string;
+  durationMs: number;
+}): Promise<void> {
+  const pool = getPgPool();
+  if (!pool) return;
+  try {
+    if (!(await ensurePostgresReady())) return;
+    await pool.query(
+      `INSERT INTO agent_runs (id, task_id, step_name, status, detail, duration_ms)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (id) DO NOTHING`,
+      [step.id, step.taskId, step.stepName, step.status, step.detail.slice(0, 500), step.durationMs]
+    );
+  } catch {
+    // Non-blocking automation sync
+  }
+}
+
+export async function pgUpsertAgentSchedule(schedule: {
+  id: string;
+  name: string;
+  citySlug: string;
+  prompt: string;
+  intervalMinutes: number;
+  n8nEnabled: boolean;
+  enabled: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+}): Promise<void> {
+  const pool = getPgPool();
+  if (!pool) return;
+  try {
+    if (!(await ensurePostgresReady())) return;
+    await pool.query(
+      `INSERT INTO agent_schedules (
+         id, name, city_slug, prompt, interval_minutes, n8n_enabled, enabled, last_run_at, next_run_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         city_slug = EXCLUDED.city_slug,
+         prompt = EXCLUDED.prompt,
+         interval_minutes = EXCLUDED.interval_minutes,
+         n8n_enabled = EXCLUDED.n8n_enabled,
+         enabled = EXCLUDED.enabled,
+         last_run_at = EXCLUDED.last_run_at,
+         next_run_at = EXCLUDED.next_run_at`,
+      [
+        schedule.id,
+        schedule.name,
+        schedule.citySlug,
+        schedule.prompt,
+        schedule.intervalMinutes,
+        schedule.n8nEnabled,
+        schedule.enabled,
+        schedule.lastRunAt,
+        schedule.nextRunAt,
+      ]
+    );
+  } catch {
+    // Non-blocking automation sync
+  }
+}
+
+export async function pgDeleteAgentSchedule(id: string): Promise<void> {
+  const pool = getPgPool();
+  if (!pool) return;
+  try {
+    if (!(await ensurePostgresReady())) return;
+    await pool.query(`DELETE FROM agent_schedules WHERE id = $1`, [id]);
+  } catch {
+    // Non-blocking automation sync
+  }
+}
+
+export async function pgUpsertAgentApproval(approval: {
+  id: string;
+  taskId: string;
+  actionType: string;
+  payload: Record<string, unknown>;
+  summary: string;
+  status: string;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+}): Promise<void> {
+  const pool = getPgPool();
+  if (!pool) return;
+  try {
+    if (!(await ensurePostgresReady())) return;
+    await pool.query(
+      `INSERT INTO agent_approvals (
+         id, task_id, action_type, payload_json, summary, status, resolved_by, resolved_at
+       ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET
+         status = EXCLUDED.status,
+         resolved_by = EXCLUDED.resolved_by,
+         resolved_at = EXCLUDED.resolved_at`,
+      [
+        approval.id,
+        approval.taskId,
+        approval.actionType,
+        JSON.stringify(approval.payload),
+        approval.summary,
+        approval.status,
+        approval.resolvedBy,
+        approval.resolvedAt,
+      ]
+    );
+  } catch {
+    // Non-blocking automation sync
   }
 }

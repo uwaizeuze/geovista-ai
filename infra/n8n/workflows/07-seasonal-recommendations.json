@@ -1,0 +1,40 @@
+{
+  "name": "GeoVista AI — Seasonal Recommendations",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "days", "daysInterval": 7 }] } },
+      "id": "seasonal-cron",
+      "name": "Weekly Curated Refresh",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GEOVISTA_BASE_URL || 'https://geovista-ai.vercel.app' }}/api/automation/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ goal: 'Draft seasonal sightseeing & weather-aware itinerary recommendations for Srinagar', citySlug: 'srinagar', requireApproval: true }) }}",
+        "options": { "timeout": 20000 }
+      },
+      "id": "seasonal-callback",
+      "name": "Generate Seasonal Brief (Requires Approval)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "position": [480, 300]
+    }
+  ],
+  "connections": {
+    "Weekly Curated Refresh": { "main": [[{ "node": "Generate Seasonal Brief (Requires Approval)", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveExecutionProgress": true },
+  "tags": ["geovista-ai", "recommendations"]
+}

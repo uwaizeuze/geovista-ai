@@ -82,6 +82,7 @@ interface GeoVistaMapProps {
   incidents: RoadIncidentRecord[];
   trafficCoverageStatus: TrafficIntelligenceBundle["coverageStatus"];
   trafficProvider?: string;
+  trafficJamOnly?: boolean;
   cameraPadding?: Partial<maplibregl.PaddingOptions>;
   activeRoute: RouteResult | null;
   userPosition: { lat: number; lng: number } | null;
@@ -166,6 +167,7 @@ export const GeoVistaMap = forwardRef<GeoVistaMapHandle, GeoVistaMapProps>(
       incidents,
       trafficCoverageStatus,
       trafficProvider,
+      trafficJamOnly = false,
       cameraPadding,
       activeRoute,
       userPosition,
@@ -197,6 +199,7 @@ export const GeoVistaMap = forwardRef<GeoVistaMapHandle, GeoVistaMapProps>(
     const corridorsRef = useRef(corridors);
     const coverageRef = useRef(trafficCoverageStatus);
     const providerRef = useRef(trafficProvider);
+    const jamOnlyRef = useRef(trafficJamOnly);
     const routeRef = useRef(activeRoute);
     const onLiveViewport = useEffectEvent((view: ViewportTelemetry) => onViewportMove?.(view));
     const onLiveCursor = useEffectEvent((coords: { lng: number; lat: number } | null) => onCursorMove?.(coords));
@@ -229,6 +232,7 @@ export const GeoVistaMap = forwardRef<GeoVistaMapHandle, GeoVistaMapProps>(
       corridorsRef.current = corridors;
       coverageRef.current = trafficCoverageStatus;
       providerRef.current = trafficProvider;
+      jamOnlyRef.current = trafficJamOnly;
       routeRef.current = activeRoute;
     }, [
       destinations,
@@ -241,6 +245,7 @@ export const GeoVistaMap = forwardRef<GeoVistaMapHandle, GeoVistaMapProps>(
       corridors,
       trafficCoverageStatus,
       trafficProvider,
+      trafficJamOnly,
       activeRoute,
     ]);
 
@@ -342,6 +347,7 @@ export const GeoVistaMap = forwardRef<GeoVistaMapHandle, GeoVistaMapProps>(
         coverageStatus: coverageRef.current,
         trafficProvider: providerRef.current,
         layers: layersRef.current,
+        jamOnly: jamOnlyRef.current,
       });
       syncActiveRouteData(map, routeRef.current);
     }
@@ -562,8 +568,9 @@ export const GeoVistaMap = forwardRef<GeoVistaMapHandle, GeoVistaMapProps>(
         coverageStatus: trafficCoverageStatus,
         trafficProvider,
         layers,
+        jamOnly: trafficJamOnly,
       });
-    }, [mapReady, corridors, trafficProvider, trafficCoverageStatus, layers]);
+    }, [mapReady, corridors, trafficProvider, trafficCoverageStatus, layers, trafficJamOnly]);
 
     useEffect(() => {
       const map = mapRef.current;
@@ -602,26 +609,32 @@ export const GeoVistaMap = forwardRef<GeoVistaMapHandle, GeoVistaMapProps>(
       markerControllerRef.current.update({
         destinations,
         osmPois,
+        corridors,
         incidents,
         layers,
+        trafficJamOnly,
         selectedDestinationId,
         focusedPlace,
         highlightedIds,
         onSelectDestination,
         onSelectOsmPoi,
+        onSelectRoad,
         onSelectIncident,
       });
     }, [
       mapReady,
       destinations,
       osmPois,
+      corridors,
       incidents,
       layers,
+      trafficJamOnly,
       selectedDestinationId,
       focusedPlace,
       highlightedIds,
       onSelectDestination,
       onSelectOsmPoi,
+      onSelectRoad,
       onSelectIncident,
     ]);
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   Mountain,
   ArrowUpDown,
@@ -96,6 +97,7 @@ export function LeftLayerPanel({
   onChangeWeatherSimulation,
   onFlyToDestination,
 }: LeftLayerPanelProps) {
+  const reducedMotion = useReducedMotion();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     terrain: true,
     city: true,
@@ -163,8 +165,15 @@ export function LeftLayerPanel({
       : "ready";
 
   return (
-    <aside
+    <motion.aside
+      initial={reducedMotion ? false : { opacity: 0, x: -14 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: reducedMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
       aria-label="Map layers and landmark navigation"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       className="pointer-events-auto fixed bottom-[66px] left-3 right-3 z-30 flex max-h-[60dvh] flex-col md:bottom-auto md:left-[68px] md:right-auto md:top-[108px] md:z-20 md:max-h-[calc(100dvh-184px)] md:w-[264px] lg:top-[68px] lg:max-h-[calc(100dvh-156px)]"
     >
       <GlassPanel className="flex max-h-full flex-col overflow-hidden">
@@ -494,7 +503,7 @@ export function LeftLayerPanel({
           </div>
         </div>
       </GlassPanel>
-    </aside>
+    </motion.aside>
   );
 }
 
