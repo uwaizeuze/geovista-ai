@@ -141,7 +141,10 @@ export function getServerEnv(): ServerEnvConfig {
     mapboxAccessToken: cleanEnv(process.env.MAPBOX_ACCESS_TOKEN),
     n8nWebhookUrl: cleanEnv(process.env.N8N_WEBHOOK_URL),
     n8nApiKey: cleanEnv(process.env.N8N_API_KEY),
-    n8nWebhookSecret: cleanEnv(process.env.N8N_WEBHOOK_SECRET),
+    n8nWebhookSecret:
+      cleanEnv(process.env.AUTOMATION_WEBHOOK_SECRET) ??
+      cleanEnv(process.env.N8N_WEBHOOK_SECRET) ??
+      cleanEnv(process.env.CRON_SECRET),
   };
 }
 

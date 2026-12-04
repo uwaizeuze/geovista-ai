@@ -10,7 +10,7 @@ function isAuthorizedTick(request: NextRequest): boolean {
   const env = getServerEnv();
   const cronSecret = process.env.CRON_SECRET?.trim();
   const auth = request.headers.get("authorization") ?? "";
-  if (cronSecret && auth === `Bearer ${cronSecret}`) {
+  if (cronSecret && (auth === `Bearer ${cronSecret}` || verifyN8nCallbackAuth(request.headers, "", cronSecret))) {
     return true;
   }
   if (env.n8nWebhookSecret && verifyN8nCallbackAuth(request.headers, "", env.n8nWebhookSecret)) {
